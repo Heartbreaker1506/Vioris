@@ -1,0 +1,182 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-obsidian: #09090b;
+    --border-metallic: #27272a;
+    --accent-gold: #f59e0b;
+    --profit-emerald: #10b981;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: #09090b;
+    color: #f4f4f5;
+    font-family: var(--font-text, 'Geist', system-ui, sans-serif);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Capacitor Safe Area helpers */
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Tabular precision for prices, timers, distances */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars while preserving touch/wheel scrolling */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Scope compatibility with taste-skill system.css & cards.css inside mobile Capacitor shell */
+#root {
+  --bg: #09090b;
+  --surface: #111114;
+  --card: #111114;
+  --ink: #f4f4f5;
+  --muted: #a1a1aa;
+  --accent: #f59e0b;
+  --accent-ink: #09090b;
+  --action: #f59e0b;
+  --action-ink: #09090b;
+  --ground-bg: #0d0d10;
+  --ground-surface: #18181c;
+  --ground-ink: #f4f4f5;
+  --ground-muted: #a1a1aa;
+  --ground-accent: #f59e0b;
+  --frag: #18181c;
+}
+
+#root .card {
+  --card: #111114;
+  --c-border: #27272a;
+  --c-r: 20px;
+  --c-pad: 14px;
+  --c-gap: 8px;
+  background: #111114;
+  border-color: #27272a;
+}
+
+#root .card.vioris-card-compact {
+  padding: 0;
+}
+
+#root .panel--device > .panel__bar {
+  margin-bottom: 0;
+}
+
+#root .panel--device > .panel__screen {
+  border-radius: 12px;
+  border: 1px solid #27272a;
+}
+
+/* Preserve aspect-square img fill against system.css `img { height: auto }` */
+#root img.vioris-cover-img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+/* Override system.css section sizing & .grid/.tabs collisions inside mobile Capacitor shell */
+#root .vioris-tab-view > section {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+
+#root .v-grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+#root .v-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+#root .v-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#root .v-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#root .v-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#root .v-span-3 { grid-column: span 3 / span 3; }
+#root .v-span-4 { grid-column: span 4 / span 4; }
+#root .v-span-5 { grid-column: span 5 / span 5; }
+#root .v-span-7 { grid-column: span 7 / span 7; }
+
+/* 3D Holographic Radar perspective stage */
+.radar-3d-stage {
+  perspective: 920px;
+  perspective-origin: 50% 42%;
+}
+
+.radar-3d-plane {
+  transform: rotateX(56deg) rotateZ(0deg);
+  transform-style: preserve-3d;
+}
+
+.radar-billboard {
+  transform: rotateX(-56deg);
+  transform-style: preserve-3d;
+}
+
+/* MapLibre dark obsidian overrides */
+.maplibregl-ctrl-attrib {
+  background: rgba(9, 9, 11, 0.78) !important;
+  color: #71717a !important;
+  font-size: 9px !important;
+  border-top-left-radius: 6px;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #a1a1aa !important;
+}
+
+.maplibregl-canvas {
+  outline: none;
+}
+
+@keyframes friend-ping {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.animate-friend-ping {
+  animation: friend-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
