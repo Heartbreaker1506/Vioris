@@ -184,3 +184,15 @@
 .animate-friend-ping {
   animation: friend-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
+
+/* taste-skill reduced-motion guarantee */
+@media (prefers-reduced-motion: reduce) {
+  .animate-radar-spin,
+  .animate-radar-spin-reverse,
+  .animate-pulse-ring,
+  .animate-friend-ping,
+  .animate-haptic-jolt,
+  .animate-panel-enter {
+    animation: none !important;
+  }
+}

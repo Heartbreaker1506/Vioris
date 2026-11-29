@@ -246,7 +246,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
             </div>
 
             <h3 className="mt-1.5 font-display text-[15px] font-bold leading-snug tracking-[-0.015em] text-[#F4F4F5]">
-              Bảo hiểm No-Win No-Fee
+              Bảo hiểm No-Win No-Fee:
             </h3>
 
             <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-zinc-300">
@@ -308,7 +308,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
               />
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between font-mono text-[11px]">
+            <div className="mt-1.5 flex items-center justify-between font-mono text-[11px]">
               <span className="text-zinc-400">
                 Tự động giữ suất ngay khi mở khóa
               </span>
@@ -318,7 +318,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
                   void triggerLightTap();
                   onNavigateTab('radar');
                 }}
-                className="flex items-center gap-1 font-sans text-[12px] font-semibold text-[#F59E0B] hover:text-[#FBBF24]"
+                className="inline-flex min-h-[44px] items-center gap-1 font-sans text-[12px] font-semibold text-[#F59E0B] hover:text-[#FBBF24]"
               >
                 <span>Xem Radar 3D</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />

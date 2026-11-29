@@ -72,7 +72,7 @@ export const Radar3D: React.FC<Radar3DProps> = ({
             type="button"
             onClick={onRescan}
             aria-label="Quét lại TLS PopMart"
-            className="btn btn--secondary btn--sm h-7 shrink-0 rounded-[8px] border-zinc-800 bg-[#18181C] px-2.5 font-mono text-[11px] text-zinc-200"
+            className="btn btn--secondary btn--sm h-9 shrink-0 rounded-[8px] border-zinc-800 bg-[#18181C] px-3 font-mono text-[11px] text-zinc-200"
           >
             <RefreshCw
               className={`h-3 w-3 text-[#F59E0B] ${isScanning ? 'animate-spin' : ''}`}
@@ -91,8 +91,8 @@ export const Radar3D: React.FC<Radar3DProps> = ({
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_58%,rgba(245,158,11,0.14),rgba(16,185,129,0.04)_45%,transparent_72%)]"
           />
 
-          <div className="radar-3d-stage relative mx-auto flex h-[170px] w-full items-center justify-center">
-            <div className="radar-3d-plane relative h-[204px] w-[204px]">
+          <div className="radar-3d-stage relative mx-auto flex h-[176px] w-full items-center justify-center pt-3">
+            <div className="radar-3d-plane relative h-[196px] w-[196px]">
               {/* Tilted Obsidian Radar Disc */}
               <div
                 className="relative h-full w-full rounded-full border border-[#F59E0B]/45 bg-[#09090B]/92 shadow-[0_0_40px_rgba(245,158,11,0.18),inset_0_0_28px_rgba(245,158,11,0.12)]"

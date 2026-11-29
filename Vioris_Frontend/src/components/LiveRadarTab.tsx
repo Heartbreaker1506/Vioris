@@ -148,7 +148,7 @@ export const LiveRadarTab: React.FC = () => {
                   key={drop.id}
                   type="button"
                   onClick={() => handleSelectDrop(drop.id)}
-                  className={`btn btn--sm flex min-h-[34px] shrink-0 items-center gap-2 rounded-[10px] border px-3 font-sans text-[12px] font-medium ${
+                  className={`btn btn--sm flex min-h-[40px] shrink-0 items-center gap-2 rounded-[10px] border px-3 font-sans text-[12px] font-medium ${
                     selected
                       ? 'border-zinc-700 bg-[#18181C] text-[#F4F4F5]'
                       : 'border-zinc-800 bg-[#09090B] text-zinc-400 hover:text-zinc-200'
@@ -340,7 +340,7 @@ export const LiveRadarTab: React.FC = () => {
                 type="button"
                 onClick={() => setCheckoutOpen(false)}
                 aria-label="Đóng bảng checkout"
-                className="btn btn--secondary flex h-9 w-9 items-center justify-center rounded-[10px] border-zinc-800 bg-[#18181C] p-0 text-zinc-400"
+                className="btn btn--secondary flex h-11 w-11 items-center justify-center rounded-[10px] border-zinc-800 bg-[#18181C] p-0 text-zinc-400"
               >
                 <X className="h-4 w-4" />
               </button>

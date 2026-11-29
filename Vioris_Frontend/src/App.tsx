@@ -35,6 +35,9 @@ export function App() {
       <div className="relative flex h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-[#09090B] sm:border-x sm:border-zinc-800">
         {/* Opaque Top Bar with 1px hairline bottom border (taste-skill system.md) */}
         <header className="pt-safe shrink-0 border-b border-zinc-800 bg-[#09090B] px-4 py-3">
+          <a className="skip-link" href="#top">
+            Chuyển đến nội dung
+          </a>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <svg
@@ -65,9 +68,9 @@ export function App() {
                 <circle cx="12" cy="8.5" r="1.5" fill="#10B981" />
               </svg>
               <div className="flex items-baseline gap-2">
-                <span className="font-display text-[17px] font-semibold tracking-[-0.03em] text-[#F4F4F5]">
+                <h1 className="m-0 font-display text-[17px] font-semibold tracking-[-0.03em] text-[#F4F4F5]">
                   Vioris
-                </span>
+                </h1>
                 <span className="font-mono text-[11px] text-zinc-500">
                   Arbitrage &amp; Fair-Meet
                 </span>

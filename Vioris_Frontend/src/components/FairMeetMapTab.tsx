@@ -605,7 +605,7 @@ export const FairMeetMapTab: React.FC = () => {
               setIsOrbiting((v) => !v);
             }}
             aria-label="Bật hoặc tắt xoay 3D bản đồ"
-            className={`btn btn--secondary flex h-10 items-center gap-1.5 rounded-[12px] border px-3 font-mono text-[11px] font-medium ${
+            className={`btn btn--secondary flex h-11 items-center gap-1.5 rounded-[12px] border px-3 font-mono text-[11px] font-medium ${
               isOrbiting
                 ? 'border-[#F59E0B] bg-[#18181C] text-[#F59E0B]'
                 : 'border-zinc-800 bg-[#111114] text-zinc-300'
@@ -619,7 +619,7 @@ export const FairMeetMapTab: React.FC = () => {
             type="button"
             onClick={handleFocusAll}
             aria-label="Căn giữa 4 người bạn"
-            className="btn btn--secondary flex h-10 w-10 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
+            className="btn btn--secondary flex h-11 w-11 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
           >
             <Navigation className="h-3.5 w-3.5" />
           </button>
@@ -631,7 +631,7 @@ export const FairMeetMapTab: React.FC = () => {
               void loadRoutes();
             }}
             aria-label="Tính lại tuyến đường OSRM"
-            className="btn btn--secondary flex h-10 w-10 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
+            className="btn btn--secondary flex h-11 w-11 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRoutes ? 'animate-spin' : ''}`} />
           </button>
