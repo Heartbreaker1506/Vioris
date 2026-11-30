@@ -41,19 +41,33 @@ async function runPopmartTest() {
     console.log(`   ✅ Target URL       : ${result1.product.targetUrl}`);
     console.log(`   ✅ Payload Size     : ${result1.responseStats.contentLengthBytes} bytes`);
 
-    console.log('\n3️⃣ Cào sản phẩm PopMart Set #195 (Labubu Big Into Energy)...');
+    console.log('\n3️⃣ Cào sản phẩm PopMart UK (popmart.com/gb) Set #40 (Labubu Exciting Macaron)...');
+    const resultUk = await scrapePopmartProduct({
+      region: 'UK',
+      setId: PopmartSet.EXCITING_MACARON,
+      profileIndex: 1,
+    });
+
+    console.log(`   ✅ Region/Currency  : ${resultUk.region} / ${resultUk.currency}`);
+    console.log(`   ✅ HTTP Status      : ${resultUk.httpStatus} (${resultUk.statusText})`);
+    console.log(`   ✅ Target URL       : ${resultUk.product.targetUrl}`);
+    console.log(`   ✅ Price Breakdown  : £${resultUk.product.price} | $${resultUk.product.basePriceUsd} USD`);
+    console.log(`   ✅ Latency          : ${resultUk.latencyMs} ms`);
+
+    console.log('\n4️⃣ Cào sản phẩm PopMart US Set #195 (Labubu Big Into Energy)...');
     const result2 = await scrapePopmartProduct({
+      region: 'US',
       setId: PopmartSet.BIG_INTO_ENERGY,
       url: 'https://www.popmart.com/us/pop-now/set/195',
-      profileIndex: 1,
+      profileIndex: 2,
     });
 
     console.log(`   ✅ HTTP Status      : ${result2.httpStatus} (${result2.statusText})`);
     console.log(`   ✅ Product Name     : ${result2.product.productName}`);
     console.log(`   ✅ Latency          : ${result2.latencyMs} ms`);
 
-    if (result1.httpStatus !== 200) {
-      throw new Error(`Expected 200 OK from PopMart, got ${result1.httpStatus}`);
+    if (result1.httpStatus !== 200 || resultUk.httpStatus !== 200) {
+      throw new Error(`Expected 200 OK from PopMart US & UK, got US=${result1.httpStatus}, UK=${resultUk.httpStatus}`);
     }
 
     console.log('\n🎉 KẾT QUẢ: Vượt Akamai/Cloudflare thành công 200 OK (Không dính 403 Forbidden)!');

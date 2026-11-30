@@ -1,0 +1,9 @@
+# Ignore reference templates & dependencies
+Source_mẫu/
+node_modules/
+.env
+.vscode/
+dist/
+coverage/
+*.log
+
