@@ -1,0 +1,122 @@
+{
+  "app": {
+    "brand": "Vioris",
+    "subtitle": "Drops · Queue · Fair-Meet",
+    "credits": "{{count}} CR",
+    "helpAria": "How Vioris works",
+    "tabs": {
+      "radar": "Drop Feed",
+      "queue": "Smart Queue",
+      "fairmeet": "Fair-Meet & C2C"
+    }
+  },
+  "scanner": {
+    "status": "LIVE SCANNER: PopMart US/UK · 0.18s · TLS Cleared",
+    "skuCount": "{{count}} Golden SKUs"
+  },
+  "filters": {
+    "all": "All Drops",
+    "artToys": "Art Toys",
+    "concert": "Concert Tickets",
+    "searchPlaceholder": "Search Labubu, Crybaby, Skullpanda, ATSH..."
+  },
+  "feed": {
+    "liveNow": "LIVE RESTOCK",
+    "upcoming": "UPCOMING DROP",
+    "marketDip": "COOLING",
+    "unitsLeft": "{{count}} left",
+    "retail": "Retail Price",
+    "resale": "Resale Est.",
+    "netProfit": "Est. Net Profit",
+    "marketGap": "Market Spread",
+    "ctaCheckout": "1-Tap Direct Checkout",
+    "ctaCheckoutSub": "Lock item · Trigger Haptic",
+    "ctaJoinQueue": "Join Insured Queue",
+    "queuedBadge": "Queued #{{rank}}",
+    "opensIn": "Drops in {{time}}",
+    "empty": "No matching drops in this category."
+  },
+  "checkout": {
+    "lockedTitle": "Reservation Slot Locked",
+    "holdTime": "Checkout Hold",
+    "estProfit": "Projected Profit",
+    "openStore": "Complete on Store",
+    "close": "Close",
+    "hapticLabel": "Haptic"
+  },
+  "queue": {
+    "badge": "INSURED DROP QUEUE · {{item}}",
+    "rankHeadlinePre": "Your Position:",
+    "rankValue": "Rank #{{rank}}",
+    "rankHeadlinePost": "in queue",
+    "rankDesc": "Only 1 slot ahead — auto-checkout triggers the moment stock unlocks.",
+    "rankBoxLabel": "RANK",
+    "progressTitle": "Queue Progress (1 → 10)",
+    "almostReady": "Next in line · {{pct}}%",
+    "you": "YOU",
+    "lock": "NEXT",
+    "leftNote": "← #1 Auto-Checkout",
+    "rightNote": "#10 Queue Tail →",
+    "refundTag": "100% REFUNDABLE · ACTIVE",
+    "insuranceTitle": "No-Win No-Fee Protection:",
+    "insuranceBodyPre": "Missed the drop =",
+    "insuranceBodyHighlight": "100% Credits refunded to wallet",
+    "protectedCredits": "Protecting {{credits}} staked Credits",
+    "zeroRisk": "Zero risk",
+    "cycleEyebrow": "RESTOCK MONITOR CYCLE",
+    "cycleLabel": "Next expected restock: {{minutes}} min left",
+    "countdown": "Countdown",
+    "cycleFooter": "Auto-reserves slot when unlocked",
+    "viewDrops": "Open Live Feed"
+  },
+  "fairmeet": {
+    "modeMap": "Fair-Meet Map",
+    "modeC2C": "C2C Pass & Trade",
+    "cityTag": "@city_solved",
+    "osrmLive": "Live OSRM",
+    "osrmCached": "City Streets",
+    "exportVideo": "Export 9:16 Video",
+    "exporting": "Rendering 9:16 ({{pct}}%)...",
+    "orbit": "Orbit",
+    "fairness": "Fairness",
+    "hubCaption": "Fair-Meet Safe Hub · 4 neon #F59E0B street streams",
+    "c2cHeader": "Verified C2C Marketplace",
+    "c2cSub": "Pass or trade art toys & concert passes with fair midpoint escrow.",
+    "walletLabel": "Escrow Wallet",
+    "typePass": "PASS",
+    "typeTrade": "TRADE",
+    "wantsLabel": "Looking for:",
+    "requestBtn": "Request Fair-Meet (-30 CR)",
+    "requestedBtn": "Hub Locked (-30 CR)",
+    "insufficientCredits": "Not enough Credits",
+    "depositToast": "Reserved 30 Credits escrow & routed Fair-Meet to {{hub}}!",
+    "videoModalTitle": "9:16 Fair-Meet Route Video Ready",
+    "videoModalSub": "Vertical reel exported via MapLibre WebGL compositor",
+    "downloadVideo": "Download 9:16 Video",
+    "close": "Close"
+  },
+  "onboarding": {
+    "skip": "Skip",
+    "stepLabel": "Step {{step}} / 3",
+    "next": "Next",
+    "done": "Start Hunting",
+    "steps": [
+      {
+        "tag": "01 · LIVE DROP FEED",
+        "title": "Snipe High-Margin Drops Instantly",
+        "desc": "Real-time US, UK & VN scanner tracks 50 curated Art Toys & Concert Passes, showing Retail vs Resale spread and triggering 1-Tap Haptic Checkout."
+      },
+      {
+        "tag": "02 · 100% INSURED QUEUE",
+        "title": "No-Win, No-Fee Queue Protection",
+        "desc": "Stake Credits to hold top queue priority (#1–#10). If the system misses your item during restock, 100% of staked Credits return to your wallet."
+      },
+      {
+        "tag": "03 · FAIR-MEET & C2C VIDEO",
+        "title": "Meet Halfway at Safe Hubs",
+        "desc": "Browse C2C pass/trade listings, lock 30 Credits escrow, route everyone via OSRM to a verified Safe Exchange Cafe, and export a 9:16 route video."
+      }
+    ]
+  }
+}
+

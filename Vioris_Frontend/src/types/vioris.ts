@@ -1,11 +1,66 @@
 export type TabId = 'radar' | 'queue' | 'fairmeet';
 
+export type RegionCode = 'US' | 'UK' | 'VN';
+export type CurrencyCode = 'USD' | 'GBP' | 'VND';
+export type DropCategory = 'ALL' | 'ART_TOYS' | 'CONCERT_TICKETS';
+
+export interface DropCatalogItem {
+  id: string;
+  rank: number;
+  brand: string;
+  category: 'ART_TOYS' | 'CONCERT_TICKETS';
+  nameVi: string;
+  nameEn: string;
+  skuCode: string;
+  retailPlatform: string;
+  resaleSource: string;
+  retailPriceVnd: number;
+  resalePriceVnd: number;
+  profitVnd: number;
+  roiPct: number;
+  imageUrl: string;
+  status: 'LIVE_DROP' | 'UPCOMING_DROP';
+  countdownSec: number;
+  stockLabel: number;
+}
+
+export interface SafeExchangeHub {
+  id: string;
+  city: string;
+  district: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  rating: number;
+  parkingNote: string;
+}
+
+export interface C2CListing {
+  id: string;
+  skuId: string;
+  type: 'PASS' | 'TRADE';
+  titleEn: string;
+  titleVi: string;
+  wantsEn?: string;
+  wantsVi?: string;
+  sellerName: string;
+  sellerAvatar: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  priceVnd: number;
+  condition: string;
+  imageUrl: string;
+  verified: boolean;
+}
+
 export type PopmartBoxStatus = 'AVAILABLE' | 'RESERVED' | 'BOUGHT';
 
 export interface PopmartBoxSlot {
   boxNo: string;
   slotIndex: number;
-  state: 0 | 1 | 2; // 0 = SUCCESS (Available), 1 = BOUGHT, 2 = RESERVED (from popmart-bot-api)
+  state: 0 | 1 | 2;
   status: PopmartBoxStatus;
   reservationUrl: string;
 }

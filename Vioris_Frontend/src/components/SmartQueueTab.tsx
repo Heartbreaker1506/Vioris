@@ -1,23 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, Clock, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { useTasteEffect } from '../hooks/useTasteKit';
-import type { TabId } from '../types/vioris';
+import type { DropCatalogItem, TabId } from '../types/vioris';
 import { triggerLightTap } from '../utils/haptics';
 
 interface SmartQueueTabProps {
   onNavigateTab: (tab: TabId) => void;
+  activeQueuedItem?: DropCatalogItem | null;
 }
 
 const TOTAL_QUEUE_SLOTS = 10;
 const CURRENT_RANK = 2;
-const INITIAL_CYCLE_SECONDS = 12 * 60; // 12 phút = 720 giây
+const INITIAL_CYCLE_SECONDS = 12 * 60;
 const QUEUE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
-export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) => {
+export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
+  onNavigateTab,
+  activeQueuedItem,
+}) => {
+  const { t, i18n } = useTranslation();
   const rankCardRef = useRef<HTMLElement | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(INITIAL_CYCLE_SECONDS);
 
-  // Giữ hiệu ứng viền WebGL edge-glow từ Leonxlnx/taste-skill trên thẻ hạng hàng đợi
   useTasteEffect(rankCardRef, 'edge-glow', {
     seed: 102,
     params: {
@@ -48,18 +53,20 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
   const cycleElapsedPct = Math.round(
     ((INITIAL_CYCLE_SECONDS - secondsLeft) / INITIAL_CYCLE_SECONDS) * 100
   );
-
-  // Tiến độ tiến gần lượt #1 khi chạy qua các bậc 1..10 (Hạng #2 = 90% đã sẵn sàng)
   const readinessPct = Math.round(
     ((TOTAL_QUEUE_SLOTS - CURRENT_RANK + 1) / TOTAL_QUEUE_SLOTS) * 100
   );
 
+  const itemLabel = activeQueuedItem
+    ? (i18n.language === 'vi' ? activeQueuedItem.nameVi : activeQueuedItem.nameEn).slice(0, 28)
+    : 'Labubu Chestnut Cocoa';
+
   return (
     <div className="vioris-tab-view animate-panel-enter no-scrollbar flex h-full flex-col justify-between gap-3 overflow-y-auto bg-[#09090B] px-3.5 py-3">
-      {/* 1. THANH SỐ THỨ TỰ TO TƯỚNG + THANH TIẾN TRÌNH 1 -> 10 */}
+      {/* 1. RANK #2 + PROGRESS 1..10 */}
       <article
         ref={rankCardRef}
-        aria-label="Vị trí của bạn trong hàng đợi giữ chỗ"
+        aria-label={t('queue.rankHeadlinePost')}
         className="card vioris-card-compact m-nolift relative overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
       >
         <div
@@ -70,27 +77,27 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
         <div className="relative p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[10.5px] font-medium text-[#F59E0B]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" />
-                <span>HÀNG ĐỢI GIỮ CHỖ · SET #40</span>
+              <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#F59E0B]">
+                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#10B981]" />
+                <span className="truncate">{t('queue.badge', { item: itemLabel })}</span>
               </div>
 
               <h2 className="mt-2.5 font-display text-[19px] font-bold leading-snug tracking-[-0.025em] text-[#F4F4F5]">
-                Vị trí của bạn:{' '}
-                <span className="text-[#F59E0B]">Hạng #{CURRENT_RANK}</span>{' '}
-                trong hàng đợi
+                {t('queue.rankHeadlinePre')}{' '}
+                <span className="text-[#F59E0B]">
+                  {t('queue.rankValue', { rank: CURRENT_RANK })}
+                </span>{' '}
+                {t('queue.rankHeadlinePost')}
               </h2>
 
               <p className="mt-1 font-sans text-[12.5px] text-zinc-400">
-                Chỉ còn <span className="font-semibold text-[#10B981]">1 lượt</span>{' '}
-                phía trước — hệ thống sẵn sàng tự động giữ hộp Labubu khi nhả kho.
+                {t('queue.rankDesc')}
               </p>
             </div>
 
-            {/* Con số #2 khổng lồ nổi bật */}
             <div className="relative flex h-[74px] w-[74px] shrink-0 flex-col items-center justify-center rounded-[16px] border border-[#F59E0B]/55 bg-[#09090B] shadow-[0_0_26px_rgba(245,158,11,0.28),inset_0_0_18px_rgba(245,158,11,0.14)]">
               <span className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-zinc-400">
-                Hạng
+                {t('queue.rankBoxLabel')}
               </span>
               <span className="tnum font-display text-[32px] font-extrabold leading-none tracking-[-0.04em] text-[#F59E0B] drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]">
                 #{CURRENT_RANK}
@@ -98,19 +105,17 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
             </div>
           </div>
 
-          {/* Thanh tiến trình trực quan từ 1 đến 10 */}
           <div className="mt-4 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
             <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10.5px]">
               <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[#10B981]">
                 <Zap className="h-3 w-3 fill-[#10B981]" />
-                <span>Tiến trình (1 → 10)</span>
+                <span>{t('queue.progressTitle')}</span>
               </span>
               <span className="tnum shrink-0 whitespace-nowrap font-semibold text-[#F59E0B]">
-                Sắp tới lượt · {readinessPct}%
+                {t('queue.almostReady', { pct: readinessPct })}
               </span>
             </div>
 
-            {/* Thanh ray chạy từ 10 về 1 */}
             <div className="relative mb-2.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-800">
               <div
                 className="absolute bottom-0 right-0 top-0 rounded-full bg-gradient-to-l from-zinc-800 via-[#F59E0B] to-[#10B981] shadow-[0_0_14px_rgba(245,158,11,0.65)] transition-all duration-500"
@@ -123,7 +128,6 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
               </div>
             </div>
 
-            {/* 10 mốc số thứ tự từ 1 đến 10 */}
             <div className="v-grid-10 gap-1">
               {QUEUE_STEPS.map((step) => {
                 const isYou = step === CURRENT_RANK;
@@ -146,12 +150,12 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
                     <span className="tnum leading-none">{step}</span>
                     {isYou && (
                       <span className="mt-0.5 text-[7px] font-extrabold uppercase leading-none tracking-tight">
-                        BẠN
+                        {t('queue.you')}
                       </span>
                     )}
                     {isNextCheckout && (
                       <span className="mt-0.5 text-[7px] font-semibold uppercase leading-none">
-                        CHỐT
+                        {t('queue.lock')}
                       </span>
                     )}
                   </div>
@@ -160,16 +164,16 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
             </div>
 
             <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-500">
-              <span className="text-[#10B981]">← #1 Giữ hàng tự động</span>
-              <span>#10 Cuối hàng →</span>
+              <span className="text-[#10B981]">{t('queue.leftNote')}</span>
+              <span>{t('queue.rightNote')}</span>
             </div>
           </div>
         </div>
       </article>
 
-      {/* 2. HUY HIỆU KHIÊN BẢO HIỂM (HOÀN XU 100%) */}
+      {/* 2. GLOWING GOLDEN SHIELD INSURANCE (100% CREDITS REFUND) */}
       <article
-        aria-label="Huy hiệu Khiên Bảo Hiểm Hoàn xu 100%"
+        aria-label={t('queue.insuranceTitle')}
         className="card vioris-card-compact m-nolift relative overflow-hidden rounded-[20px] border border-[#F59E0B]/45 bg-[#111114]"
       >
         <div
@@ -178,7 +182,6 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
         />
 
         <div className="relative flex items-center gap-3.5 p-4">
-          {/* Chiếc Khiên vàng phát sáng SVG */}
           <div className="relative flex h-[78px] w-[70px] shrink-0 items-center justify-center">
             <span
               aria-hidden="true"
@@ -240,19 +243,19 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#10B981]/40 bg-[#10B981]/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#10B981]">
+            <div className="inline-flex items-center gap-1 rounded-[6px] border border-[#10B981]/40 bg-[#10B981]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#10B981]">
               <ShieldCheck className="h-3 w-3" />
-              <span>HOÀN XU 100% · ĐÃ BẬT</span>
+              <span>{t('queue.refundTag')}</span>
             </div>
 
             <h3 className="mt-1.5 font-display text-[15px] font-bold leading-snug tracking-[-0.015em] text-[#F4F4F5]">
-              Bảo hiểm No-Win No-Fee:
+              {t('queue.insuranceTitle')}
             </h3>
 
             <p className="mt-1 font-sans text-[12.5px] leading-relaxed text-zinc-300">
-              Chưa giữ được hàng ={' '}
+              {t('queue.insuranceBodyPre')}{' '}
               <span className="font-semibold text-[#F59E0B]">
-                Hoàn trả 100% Credits về ví
+                {t('queue.insuranceBodyHighlight')}
               </span>
             </p>
           </div>
@@ -261,15 +264,15 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
         <div className="flex items-center justify-between border-t border-zinc-800/90 bg-[#0D0D10] px-4 py-2 font-mono text-[11px]">
           <span className="flex items-center gap-1.5 text-zinc-400">
             <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
-            <span>Đã bảo vệ 50 Credits đặt cọc</span>
+            <span>{t('queue.protectedCredits', { credits: 50 })}</span>
           </span>
-          <span className="font-semibold text-[#10B981]">0 rủi ro</span>
+          <span className="font-semibold text-[#10B981]">{t('queue.zeroRisk')}</span>
         </div>
       </article>
 
-      {/* 3. BỘ ĐẾM THỜI GIAN CHU KỲ */}
+      {/* 3. CYCLE TIMER */}
       <article
-        aria-label="Bộ đếm thời gian chu kỳ đợt nhả kho tiếp theo"
+        aria-label={t('queue.cycleEyebrow')}
         className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
       >
         <div className="p-4">
@@ -280,11 +283,10 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
               </div>
               <div className="min-w-0">
                 <p className="font-mono text-[10.5px] uppercase tracking-wide text-zinc-400">
-                  Chu kỳ quét kho Pop-Now
+                  {t('queue.cycleEyebrow')}
                 </p>
                 <p className="mt-0.5 font-display text-[14.5px] font-bold leading-snug text-[#F4F4F5]">
-                  Đợt nhả kho tiếp theo dự kiến:{' '}
-                  <span className="text-[#F59E0B]">{minutesRemaining} phút nữa</span>
+                  {t('queue.cycleLabel', { minutes: minutesRemaining })}
                 </p>
               </div>
             </div>
@@ -294,12 +296,11 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
                 {mm}:{ss}
               </span>
               <span className="mt-1 block font-mono text-[9.5px] text-zinc-500">
-                Đếm ngược
+                {t('queue.countdown')}
               </span>
             </div>
           </div>
 
-          {/* Thanh tiến độ chu kỳ */}
           <div className="mt-3">
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
               <div
@@ -309,9 +310,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
             </div>
 
             <div className="mt-1.5 flex items-center justify-between font-mono text-[11px]">
-              <span className="text-zinc-400">
-                Tự động giữ suất ngay khi mở khóa
-              </span>
+              <span className="text-zinc-400">{t('queue.cycleFooter')}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -320,7 +319,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({ onNavigateTab }) =
                 }}
                 className="inline-flex min-h-[44px] items-center gap-1 font-sans text-[12px] font-semibold text-[#F59E0B] hover:text-[#FBBF24]"
               >
-                <span>Xem Radar 3D</span>
+                <span>{t('queue.viewDrops')}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
             </div>

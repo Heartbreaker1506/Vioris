@@ -1,0 +1,122 @@
+{
+  "app": {
+    "brand": "Vioris",
+    "subtitle": "Săn Drop · Xếp Hàng · Fair-Meet",
+    "credits": "{{count}} CR",
+    "helpAria": "Hướng dẫn 3 bước Vioris",
+    "tabs": {
+      "radar": "Live Drop Feed",
+      "queue": "Hàng đợi",
+      "fairmeet": "Fair-Meet & C2C"
+    }
+  },
+  "scanner": {
+    "status": "LIVE SCANNER: PopMart US/UK · 0.18s · TLS Cleared",
+    "skuCount": "{{count}} SKU Vàng"
+  },
+  "filters": {
+    "all": "All Drops",
+    "artToys": "Art Toys",
+    "concert": "Concert Tickets",
+    "searchPlaceholder": "Tìm Labubu, Crybaby, Skullpanda, ATSH..."
+  },
+  "feed": {
+    "liveNow": "ĐANG NHẢ KHO",
+    "upcoming": "SẮP MỞ BÁN",
+    "marketDip": "HẠ NHIỆT",
+    "unitsLeft": "Còn {{count}} suất",
+    "retail": "Giá Retail",
+    "resale": "Giá Resale",
+    "netProfit": "Lãi ròng dự kiến",
+    "marketGap": "Chênh lệch",
+    "ctaCheckout": "1-Tap Direct Checkout",
+    "ctaCheckoutSub": "Chốt ngay · Rung Haptic",
+    "ctaJoinQueue": "Xếp hàng",
+    "queuedBadge": "Đã xếp hạng #{{rank}}",
+    "opensIn": "Mở bán sau {{time}}",
+    "empty": "Chưa có sản phẩm phù hợp danh mục này."
+  },
+  "checkout": {
+    "lockedTitle": "Đã giữ suất Checkout thành công",
+    "holdTime": "Thời gian giữ chỗ",
+    "estProfit": "Lợi nhuận dự kiến",
+    "openStore": "Hoàn tất đơn hàng",
+    "close": "Đóng",
+    "hapticLabel": "Rung Haptic"
+  },
+  "queue": {
+    "badge": "HÀNG ĐỢI GIỮ CHỖ · {{item}}",
+    "rankHeadlinePre": "Vị trí của bạn:",
+    "rankValue": "Hạng #{{rank}}",
+    "rankHeadlinePost": "trong hàng đợi",
+    "rankDesc": "Chỉ còn 1 lượt phía trước — hệ thống sẵn sàng tự giữ hàng khi nhả kho.",
+    "rankBoxLabel": "HẠNG",
+    "progressTitle": "Tiến trình (1 → 10)",
+    "almostReady": "Sắp tới lượt · {{pct}}%",
+    "you": "BẠN",
+    "lock": "CHỐT",
+    "leftNote": "← #1 Giữ hàng tự động",
+    "rightNote": "#10 Cuối hàng →",
+    "refundTag": "HOÀN XU 100% · ĐÃ BẬT",
+    "insuranceTitle": "Bảo hiểm No-Win No-Fee:",
+    "insuranceBodyPre": "Chưa giữ được hàng =",
+    "insuranceBodyHighlight": "Hoàn trả 100% Credits về ví",
+    "protectedCredits": "Đang bảo vệ {{credits}} Credits đặt cọc",
+    "zeroRisk": "0 rủi ro",
+    "cycleEyebrow": "CHU KỲ QUÉT KHO POP-NOW",
+    "cycleLabel": "Đợt nhả kho tiếp theo dự kiến: {{minutes}} phút nữa",
+    "countdown": "Đếm ngược",
+    "cycleFooter": "Tự động giữ suất ngay khi mở khóa",
+    "viewDrops": "Xem Live Drop Feed"
+  },
+  "fairmeet": {
+    "modeMap": "Bản đồ Fair-Meet",
+    "modeC2C": "Sàn Pass & Đổi C2C",
+    "cityTag": "@city_solved",
+    "osrmLive": "OSRM thực tế",
+    "osrmCached": "Tuyến phố TP.HCM",
+    "exportVideo": "Xuất Video 9:16",
+    "exporting": "Đang xuất 9:16 ({{pct}}%)...",
+    "orbit": "Orbit",
+    "fairness": "Fairness",
+    "hubCaption": "Safe Exchange Hub · 4 luồng neon #F59E0B",
+    "c2cHeader": "Sàn C2C Pass Đồ & Đổi Đồ",
+    "c2cSub": "Đặt cọc giữ chỗ 30 Credits để hệ thống chia đôi đường gặp tại Safe Hub.",
+    "walletLabel": "Số dư Credits",
+    "typePass": "PASS ĐỒ",
+    "typeTrade": "ĐỔI ĐỒ",
+    "wantsLabel": "Muốn đổi:",
+    "requestBtn": "Request Fair-Meet (-30 CR)",
+    "requestedBtn": "Đã hẹn Fair-Meet (-30 CR)",
+    "insufficientCredits": "Không đủ 30 Credits",
+    "depositToast": "Đã trừ cọc 30 Credits & định tuyến tới {{hub}}!",
+    "videoModalTitle": "Video lộ trình dọc 9:16 đã sẵn sàng",
+    "videoModalSub": "Xuất trực tiếp từ bản đồ MapLibre 60fps",
+    "downloadVideo": "Tải Video 9:16",
+    "close": "Đóng"
+  },
+  "onboarding": {
+    "skip": "Bỏ qua",
+    "stepLabel": "Bước {{step}} / 3",
+    "next": "Tiếp theo",
+    "done": "Bắt đầu săn ngay",
+    "steps": [
+      {
+        "tag": "01 · SĂN HÀNG LIVE DROP",
+        "title": "Quét Drop & Chốt Đơn 1 Chạm",
+        "desc": "Live Scanner theo dõi PopMart US/UK/VN và 50 SKU Art Toys & Vé Concert thật, tính sẵn biên lãi ròng và rung Haptic chốt đơn ngay khi nhả kho."
+      },
+      {
+        "tag": "02 · XẾP HÀNG BẢO HIỂM 100%",
+        "title": "No-Win No-Fee Hoàn Credits",
+        "desc": "Theo dõi thứ hạng #1–#10 trực quan trên thanh tiến trình. Nếu đợt nhả kho chưa giữ được hàng, 100% Credits đặt cọc tự động hoàn về ví."
+      },
+      {
+        "tag": "03 · HẸN GẶP FAIR-MEET & C2C",
+        "title": "Pass / Đổi Đồ Chia Đôi Đường",
+        "desc": "Chọn bài đăng C2C và bấm Request Fair-Meet (-30 Credits) để tính điểm quán cafe công bằng qua OSRM kèm xuất video lộ trình dọc 9:16."
+      }
+    ]
+  }
+}
+

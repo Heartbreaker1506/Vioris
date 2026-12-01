@@ -1,13 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import maplibregl from 'maplibre-gl';
-import { Coffee, Compass, Navigation, RefreshCw } from 'lucide-react';
+import {
+  CheckCircle2,
+  Coffee,
+  Compass,
+  Download,
+  Film,
+  Handshake,
+  Map as MapIcon,
+  MapPin,
+  Navigation,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+  X,
+} from 'lucide-react';
+import {
+  C2C_LISTINGS,
+  selectFairestHubForParticipants,
+} from '../data/c2cListings';
 import {
   DEFAULT_FRIENDS,
   PRESET_FAIR_MEET_CALCULATION,
 } from '../data/fairMeetPresets';
 import { resolveFairMeetRoutes } from '../services/viorisApi';
-import type { FairMeetCalculation, GeoJsonLineString } from '../types/vioris';
-import { triggerLightTap } from '../utils/haptics';
+import type {
+  C2CListing,
+  FairMeetCalculation,
+  GeoJsonLineString,
+  RegionCode,
+  SafeExchangeHub,
+} from '../types/vioris';
+import { formatRegionPrice } from '../utils/currency';
+import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
+import {
+  exportFairMeetVerticalVideo,
+  type ExportVideoResult,
+} from '../utils/videoExport';
+
+interface FairMeetMapTabProps {
+  region: RegionCode;
+  walletCredits: number;
+  requestedC2cIds: string[];
+  onRequestFairMeetEscrow: (listing: C2CListing) => boolean;
+}
 
 const DARK_MATTER_GL_STYLE =
   'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
@@ -131,12 +168,11 @@ function createFriendMarkerElement(
   labelBelow = false
 ): HTMLElement {
   const root = document.createElement('div');
-  // Do NOT put Tailwind "relative" on MapLibre's root marker element (must keep .maplibregl-marker's position: absolute)
   root.className = 'cursor-pointer select-none';
   const pill = `
     <div class="${labelBelow ? 'mt-1' : 'mb-1'} flex items-center gap-1 rounded-[7px] border border-zinc-700 bg-[#111114]/95 px-1.5 py-0.5 shadow-sm">
       <span class="font-sans text-[10px] font-medium text-[#F4F4F5]">${escapeHtml(shortName)}</span>
-      <span class="tnum font-mono text-[10px] font-semibold text-[#F59E0B]">${durationMin}p</span>
+      <span class="tnum font-mono text-[10px] font-semibold text-[#F59E0B]">${durationMin}m</span>
     </div>
   `;
   const pin = `
@@ -176,7 +212,13 @@ function createHubMarkerElement(cafeName: string, fairnessScore: number): HTMLEl
   return root;
 }
 
-export const FairMeetMapTab: React.FC = () => {
+export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
+  region,
+  walletCredits,
+  requestedC2cIds,
+  onRequestFairMeetEscrow,
+}) => {
+  const { t, i18n } = useTranslation();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
@@ -184,6 +226,7 @@ export const FairMeetMapTab: React.FC = () => {
   const measuredRoutesRef = useRef<MeasuredPolyline[]>([]);
   const isOrbitingRef = useRef<boolean>(false);
 
+  const [subView, setSubView] = useState<'map' | 'c2c'>('map');
   const [fairMeet, setFairMeet] = useState<FairMeetCalculation>(
     PRESET_FAIR_MEET_CALCULATION
   );
@@ -193,13 +236,17 @@ export const FairMeetMapTab: React.FC = () => {
   const [fpsDisplay, setFpsDisplay] = useState<number>(60);
   const [mapReady, setMapReady] = useState<boolean>(false);
 
+  const [escrowNotice, setEscrowNotice] = useState<string | null>(null);
+  const [exportPct, setExportPct] = useState<number | null>(null);
+  const [videoResult, setVideoResult] = useState<ExportVideoResult | null>(null);
+
   useEffect(() => {
     isOrbitingRef.current = isOrbiting;
   }, [isOrbiting]);
 
-  const loadRoutes = async () => {
+  const loadRoutes = async (hubOverride?: SafeExchangeHub) => {
     setIsLoadingRoutes(true);
-    const result = await resolveFairMeetRoutes(DEFAULT_FRIENDS);
+    const result = await resolveFairMeetRoutes(DEFAULT_FRIENDS, hubOverride);
     setFairMeet(result);
     setIsLoadingRoutes(false);
   };
@@ -212,30 +259,38 @@ export const FairMeetMapTab: React.FC = () => {
     const container = mapContainerRef.current;
     if (!container) return;
 
+    let disposed = false;
+    let cleanupMap: maplibregl.Map | null = null;
     let fallbackApplied = false;
 
-    const map = new maplibregl.Map({
-      container,
-      style: DARK_MATTER_GL_STYLE,
-      center: [106.6948, 10.7838],
-      zoom: 12.15,
-      pitch: 32,
-      bearing: -10,
-      antialias: true,
-      attributionControl: { compact: true },
-    });
+    const initTimer = window.setTimeout(() => {
+      if (disposed) return;
 
-    mapRef.current = map;
+      const map = new maplibregl.Map({
+        container,
+        style: DARK_MATTER_GL_STYLE,
+        center: [106.6948, 10.7838],
+        zoom: 12.15,
+        pitch: 32,
+        bearing: -10,
+        antialias: true,
+        // preserveDrawingBuffer enabled per map-video-export-engine for 9:16 canvas recording
+        preserveDrawingBuffer: true,
+        attributionControl: { compact: true },
+      });
 
-    map.on('error', () => {
-      if (!fallbackApplied && !map.getStyle()) {
-        fallbackApplied = true;
-        map.setStyle(FALLBACK_RASTER_OBSIDIAN_STYLE);
-      }
-    });
+      cleanupMap = map;
+      mapRef.current = map;
 
-    const setupNeonLayers = () => {
-      if (map.getSource('fairmeet-base-routes')) return;
+      map.on('error', () => {
+        if (!fallbackApplied && !map.getStyle()) {
+          fallbackApplied = true;
+          map.setStyle(FALLBACK_RASTER_OBSIDIAN_STYLE);
+        }
+      });
+
+      const setupNeonLayers = () => {
+        if (map.getSource('fairmeet-base-routes')) return;
 
       try {
         const layers = map.getStyle()?.layers ?? [];
@@ -254,18 +309,15 @@ export const FairMeetMapTab: React.FC = () => {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       });
-
       map.addSource('fairmeet-neon-streams', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       });
-
       map.addSource('fairmeet-neon-heads', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       });
 
-      // Layer 1: Wide outer Cyber Gold bloom along all 4 real streets
       map.addLayer({
         id: 'routes-outer-bloom',
         type: 'line',
@@ -278,8 +330,6 @@ export const FairMeetMapTab: React.FC = () => {
           'line-opacity': 0.18,
         },
       });
-
-      // Layer 2: Persistent Cyber Gold road rail
       map.addLayer({
         id: 'routes-base-rail',
         type: 'line',
@@ -291,8 +341,6 @@ export const FairMeetMapTab: React.FC = () => {
           'line-opacity': 0.34,
         },
       });
-
-      // Layer 3: Moving Cyber Gold neon stream halo (60fps)
       map.addLayer({
         id: 'streams-neon-glow',
         type: 'line',
@@ -305,8 +353,6 @@ export const FairMeetMapTab: React.FC = () => {
           'line-opacity': 0.88,
         },
       });
-
-      // Layer 4: White-gold filament core of the moving stream
       map.addLayer({
         id: 'streams-neon-core',
         type: 'line',
@@ -318,8 +364,6 @@ export const FairMeetMapTab: React.FC = () => {
           'line-opacity': 0.98,
         },
       });
-
-      // Layer 5: Glowing comet heads converging onto the meetup point
       map.addLayer({
         id: 'streams-comet-heads',
         type: 'circle',
@@ -409,7 +453,6 @@ export const FairMeetMapTab: React.FC = () => {
           type: 'FeatureCollection',
           features: streamFeatures,
         });
-
         headSource.setData({
           type: 'FeatureCollection',
           features: headFeatures,
@@ -420,18 +463,25 @@ export const FairMeetMapTab: React.FC = () => {
         map.setBearing((map.getBearing() + dt * 9) % 360);
       }
 
-      animFrameRef.current = window.requestAnimationFrame(animate);
+      if (!disposed) {
+        animFrameRef.current = window.requestAnimationFrame(animate);
+      }
     };
 
     animFrameRef.current = window.requestAnimationFrame(animate);
+    }, 0);
 
     return () => {
+      disposed = true;
+      window.clearTimeout(initTimer);
       if (animFrameRef.current !== null) {
         window.cancelAnimationFrame(animFrameRef.current);
       }
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
-      map.remove();
+      if (cleanupMap) {
+        cleanupMap.remove();
+      }
       mapRef.current = null;
       setMapReady(false);
     };
@@ -526,13 +576,20 @@ export const FairMeetMapTab: React.FC = () => {
       });
       bounds.extend([fairMeet.bestCafe.longitude, fairMeet.bestCafe.latitude]);
       map.fitBounds(bounds, {
-        padding: { top: 94, bottom: 222, left: 46, right: 46 },
+        padding: { top: 108, bottom: 222, left: 46, right: 46 },
         pitch: 32,
         bearing: -10,
         duration: 650,
       });
     }
   }, [fairMeet, mapReady]);
+
+  // Resize map whenever returning from C2C view
+  useEffect(() => {
+    if (subView === 'map' && mapRef.current) {
+      window.setTimeout(() => mapRef.current?.resize(), 60);
+    }
+  }, [subView]);
 
   const handleFocusAll = () => {
     void triggerLightTap();
@@ -547,7 +604,7 @@ export const FairMeetMapTab: React.FC = () => {
     bounds.extend([fairMeet.bestCafe.longitude, fairMeet.bestCafe.latitude]);
 
     map.fitBounds(bounds, {
-      padding: { top: 88, bottom: 215, left: 46, right: 46 },
+      padding: { top: 104, bottom: 215, left: 46, right: 46 },
       pitch: 46,
       bearing: -14,
       duration: 900,
@@ -567,148 +624,447 @@ export const FairMeetMapTab: React.FC = () => {
     });
   };
 
+  const handleRequestC2CFairMeet = async (listing: C2CListing) => {
+    const ok = onRequestFairMeetEscrow(listing);
+    if (!ok) return;
+    await triggerCheckoutImpact();
+
+    // Compute midpoint hub from fair-meet-osrm-engine minimax + verified hubs
+    const fairestHub = selectFairestHubForParticipants(DEFAULT_FRIENDS, 'TP.HCM');
+    setEscrowNotice(t('fairmeet.depositToast', { hub: fairestHub.name }));
+    setSubView('map');
+    void loadRoutes(fairestHub);
+    window.setTimeout(() => setEscrowNotice(null), 5000);
+  };
+
+  const handleExportVideo = async () => {
+    const map = mapRef.current;
+    if (!map || exportPct !== null) return;
+    void triggerLightTap();
+    if (videoResult?.url) {
+      URL.revokeObjectURL(videoResult.url);
+    }
+    setVideoResult(null);
+    setExportPct(0);
+    try {
+      const res = await exportFairMeetVerticalVideo(map, fairMeet, (pct) => {
+        setExportPct(pct);
+      });
+      setVideoResult(res);
+    } finally {
+      setExportPct(null);
+    }
+  };
+
+  const isVi = i18n.language === 'vi';
+
   return (
-    <div className="animate-panel-enter relative h-full w-full overflow-hidden bg-[#09090B]">
-      {/* MapLibre GL JS 60fps Canvas */}
-      <div ref={mapContainerRef} className="h-full w-full" />
-
-      {/* Subtle Vignette framing */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_60%,rgba(9,9,11,0.68)_100%)]"
-      />
-
-      {/* Top Minimal Instrument Bar */}
-      <div className="pointer-events-none absolute left-3 right-3 top-2.5 z-10 flex items-center justify-between gap-2">
-        <div className="card vioris-card-compact m-nolift pointer-events-auto flex flex-row items-center gap-2 rounded-[12px] border border-zinc-800 bg-[#111114]/95 px-2.5 py-2">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
-          <div className="min-w-0 leading-tight">
-            <p className="whitespace-nowrap font-mono text-[11px] font-semibold text-[#F4F4F5]">
-              @city_solved
-            </p>
-            <p className="tnum whitespace-nowrap font-mono text-[10px] text-zinc-400">
-              <span className="text-[#10B981]">{fpsDisplay} fps</span> ·{' '}
-              {fairMeet.source === 'VIORIS_BACKEND'
-                ? 'Vioris OSRM'
-                : fairMeet.source === 'OSRM_PUBLIC_LIVE'
-                ? 'OSRM thực tế'
-                : 'Tuyến phố TP.HCM'}
-            </p>
-          </div>
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1.5">
+    <div className="animate-panel-enter relative flex h-full w-full flex-col overflow-hidden bg-[#09090B]">
+      {/* Sub-mode Segmented Switcher: Fair-Meet Map | C2C Pass & Trade */}
+      <div className="shrink-0 border-b border-zinc-800 bg-[#09090B] px-3.5 py-2">
+        <div className="v-grid-2 gap-1.5 rounded-[12px] border border-zinc-800 bg-[#111114] p-1">
           <button
             type="button"
             onClick={() => {
               void triggerLightTap();
-              setIsOrbiting((v) => !v);
+              setSubView('map');
             }}
-            aria-label="Bật hoặc tắt xoay 3D bản đồ"
-            className={`btn btn--secondary flex h-11 items-center gap-1.5 rounded-[12px] border px-3 font-mono text-[11px] font-medium ${
-              isOrbiting
-                ? 'border-[#F59E0B] bg-[#18181C] text-[#F59E0B]'
-                : 'border-zinc-800 bg-[#111114] text-zinc-300'
+            className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-[9px] font-sans text-[12px] font-semibold transition ${
+              subView === 'map'
+                ? 'bg-[#F59E0B] text-[#09090B]'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <Compass className={`h-3.5 w-3.5 ${isOrbiting ? 'animate-spin' : ''}`} />
-            <span>Orbit</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleFocusAll}
-            aria-label="Căn giữa 4 người bạn"
-            className="btn btn--secondary flex h-11 w-11 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
-          >
-            <Navigation className="h-3.5 w-3.5" />
+            <MapIcon className="h-3.5 w-3.5" />
+            <span>{t('fairmeet.modeMap')}</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
               void triggerLightTap();
-              void loadRoutes();
+              setSubView('c2c');
             }}
-            aria-label="Tính lại tuyến đường OSRM"
-            className="btn btn--secondary flex h-11 w-11 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
+            className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-[9px] font-sans text-[12px] font-semibold transition ${
+              subView === 'c2c'
+                ? 'bg-[#F59E0B] text-[#09090B]'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRoutes ? 'animate-spin' : ''}`} />
+            <Handshake className="h-3.5 w-3.5" />
+            <span>{t('fairmeet.modeC2C')}</span>
+            <span
+              className={`tnum rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                subView === 'c2c'
+                  ? 'bg-[#09090B] text-[#F59E0B]'
+                  : 'bg-zinc-800 text-zinc-300'
+              }`}
+            >
+              {C2C_LISTINGS.length}
+            </span>
           </button>
         </div>
       </div>
 
-      {/* Bottom Fair-Meet Bento Drawer — taste-skill .card */}
-      <div className="pointer-events-auto absolute bottom-2.5 left-3 right-3 z-10">
-        <div className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]">
-          {/* Venue Summary Header */}
-          <div className="flex items-center justify-between gap-2.5 p-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-[#18181C] text-[#F59E0B]">
-                <Coffee className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate font-mono text-[10px] text-zinc-400">
-                  Điểm hẹn công bằng · 4 luồng #F59E0B
-                </p>
-                <h3 className="truncate font-display text-[14px] font-semibold tracking-[-0.02em] text-[#F4F4F5]">
-                  {fairMeet.bestCafe.name}
-                </h3>
-                <p className="truncate font-sans text-[11px] text-zinc-400">
-                  {fairMeet.bestCafe.district} · {fairMeet.bestCafe.address}
-                </p>
-              </div>
-            </div>
+      {/* Main Content Area (keep MapLibre mounted so 60fps & video export stay instant) */}
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {/* LIVE MAP VIEW */}
+        <div
+          className={`absolute inset-0 ${
+            subView === 'map'
+              ? 'pointer-events-auto opacity-100'
+              : 'pointer-events-none opacity-0'
+          }`}
+        >
+          <div ref={mapContainerRef} className="h-full w-full" />
 
-            <div className="shrink-0 text-right font-mono">
-              <p className="text-[10px] text-zinc-400">Fairness</p>
-              <p className="tnum text-[15px] font-bold text-[#10B981]">
-                {fairMeet.bestCafe.fairnessMetrics.fairnessScore}%
-              </p>
-            </div>
-          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_60%,rgba(9,9,11,0.68)_100%)]"
+          />
 
-          {/* 4-Column Hairline Strip for the 4 Friends */}
-          <div className="v-grid-4 divide-x divide-zinc-800 border-t border-zinc-800 bg-[#0D0D10]">
-            {fairMeet.routes.map((route, idx) => {
-              const friend =
-                DEFAULT_FRIENDS.find((f) => f.id === route.participantId) ??
-                DEFAULT_FRIENDS[idx];
-              const isSelected = selectedFriendId === route.participantId;
-              return (
+          {/* Top Map HUD + Export 9:16 Video CTA */}
+          <div className="pointer-events-none absolute left-3 right-3 top-2.5 z-10 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-[12px] border border-zinc-800 bg-[#111114]/95 px-2.5 py-2 shadow-lg">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
+                <div className="min-w-0 leading-tight">
+                  <p className="whitespace-nowrap font-mono text-[11px] font-semibold text-[#F4F4F5]">
+                    {t('fairmeet.cityTag')}
+                  </p>
+                  <p className="tnum whitespace-nowrap font-mono text-[10px] text-zinc-400">
+                    <span className="text-[#10B981]">{fpsDisplay} fps</span> ·{' '}
+                    {fairMeet.source === 'VIORIS_BACKEND' ||
+                    fairMeet.source === 'OSRM_PUBLIC_LIVE'
+                      ? t('fairmeet.osrmLive')
+                      : t('fairmeet.osrmCached')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
                 <button
-                  key={route.participantId}
                   type="button"
-                  onClick={() => handleFocusFriend(route.participantId)}
-                  className={`px-2.5 py-2 text-left transition ${
-                    isSelected
-                      ? 'bg-[#F59E0B]/15'
-                      : 'hover:bg-[#18181C]'
+                  onClick={() => {
+                    void triggerLightTap();
+                    setIsOrbiting((v) => !v);
+                  }}
+                  aria-label={t('fairmeet.orbit')}
+                  className={`btn btn--secondary flex h-10 w-10 items-center justify-center rounded-[12px] border p-0 ${
+                    isOrbiting
+                      ? 'border-[#F59E0B] bg-[#18181C] text-[#F59E0B]'
+                      : 'border-zinc-800 bg-[#111114] text-zinc-300'
                   }`}
                 >
-                  <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span
-                      className={`font-semibold ${
-                        isSelected ? 'text-[#F59E0B]' : 'text-zinc-300'
+                  <Compass className={`h-4 w-4 ${isOrbiting ? 'animate-spin' : ''}`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleFocusAll}
+                  aria-label="Center routes"
+                  className="btn btn--secondary flex h-10 w-10 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerLightTap();
+                    void loadRoutes();
+                  }}
+                  aria-label="Recalculate OSRM routes"
+                  className="btn btn--secondary flex h-10 w-10 items-center justify-center rounded-[12px] border-zinc-800 bg-[#111114] p-0 text-zinc-300"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${isLoadingRoutes ? 'animate-spin' : ''}`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExportVideo()}
+                disabled={exportPct !== null}
+                aria-label={t('fairmeet.exportVideo')}
+                className="btn btn--primary pointer-events-auto flex h-9 items-center gap-1.5 rounded-[10px] border border-[#FBBF24] bg-[#F59E0B] px-3 font-mono text-[11px] font-bold text-[#09090B] shadow-lg"
+              >
+                <Film className="h-3.5 w-3.5" />
+                <span className="whitespace-nowrap">
+                  {exportPct !== null
+                    ? t('fairmeet.exporting', { pct: exportPct })
+                    : t('fairmeet.exportVideo')}
+                </span>
+              </button>
+            </div>
+
+            {escrowNotice && (
+              <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-[#10B981]/55 bg-[#111114]/95 px-3 py-2 font-sans text-[11.5px] font-medium text-[#10B981] shadow-lg">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">{escrowNotice}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Safe Hub + 4 Friends Strip */}
+          <div className="pointer-events-auto absolute bottom-2.5 left-3 right-3 z-10">
+            <div className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]">
+              <div className="flex items-center justify-between gap-2.5 p-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-zinc-800 bg-[#18181C] text-[#F59E0B]">
+                    <Coffee className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-[10px] text-zinc-400">
+                      {t('fairmeet.hubCaption')}
+                    </p>
+                    <h3 className="truncate font-display text-[14px] font-semibold tracking-[-0.02em] text-[#F4F4F5]">
+                      {fairMeet.bestCafe.name}
+                    </h3>
+                    <p className="truncate font-sans text-[11px] text-zinc-400">
+                      {fairMeet.bestCafe.district} · {fairMeet.bestCafe.address}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="shrink-0 text-right font-mono">
+                  <p className="text-[10px] text-zinc-400">{t('fairmeet.fairness')}</p>
+                  <p className="tnum text-[15px] font-bold text-[#10B981]">
+                    {fairMeet.bestCafe.fairnessMetrics.fairnessScore}%
+                  </p>
+                </div>
+              </div>
+
+              <div className="v-grid-4 divide-x divide-zinc-800 border-t border-zinc-800 bg-[#0D0D10]">
+                {fairMeet.routes.map((route, idx) => {
+                  const friend =
+                    DEFAULT_FRIENDS.find((f) => f.id === route.participantId) ??
+                    DEFAULT_FRIENDS[idx];
+                  const isSelected = selectedFriendId === route.participantId;
+                  return (
+                    <button
+                      key={route.participantId}
+                      type="button"
+                      onClick={() => handleFocusFriend(route.participantId)}
+                      className={`px-2.5 py-2 text-left transition ${
+                        isSelected ? 'bg-[#F59E0B]/15' : 'hover:bg-[#18181C]'
                       }`}
                     >
-                      {friend?.avatarCode ?? `U${idx + 1}`}
-                    </span>
-                    <span className="tnum font-semibold text-[#10B981]">
-                      {route.durationMin}p
-                    </span>
+                      <div className="flex items-center justify-between font-mono text-[11px]">
+                        <span
+                          className={`font-semibold ${
+                            isSelected ? 'text-[#F59E0B]' : 'text-zinc-300'
+                          }`}
+                        >
+                          {friend?.avatarCode ?? `U${idx + 1}`}
+                        </span>
+                        <span className="tnum font-semibold text-[#10B981]">
+                          {route.durationMin}m
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-[#F4F4F5]">
+                        {friend?.shortName ?? route.participantName}
+                      </p>
+                      <p className="tnum font-mono text-[10px] text-zinc-500">
+                        {route.distanceKm} km
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* C2C PASS & TRADE VIEW */}
+        {subView === 'c2c' && (
+          <div className="no-scrollbar relative z-20 h-full space-y-3 overflow-y-auto bg-[#09090B] px-3.5 pb-4 pt-3">
+            {/* Escrow Wallet Header Card */}
+            <div className="flex items-center justify-between gap-2 rounded-[18px] border border-zinc-800 bg-[#111114] p-3.5">
+              <div className="min-w-0 pr-2">
+                <h2 className="font-display text-[15px] font-bold tracking-[-0.02em] text-[#F4F4F5]">
+                  {t('fairmeet.c2cHeader')}
+                </h2>
+                <p className="mt-0.5 font-sans text-[12px] leading-snug text-zinc-400">
+                  {t('fairmeet.c2cSub')}
+                </p>
+              </div>
+              <div className="shrink-0 rounded-[12px] border border-[#F59E0B]/40 bg-[#09090B] px-3 py-2 text-right">
+                <span className="flex items-center justify-end gap-1 font-mono text-[10px] text-zinc-400">
+                  <Wallet className="h-3 w-3 text-[#F59E0B]" />
+                  <span>{t('fairmeet.walletLabel')}</span>
+                </span>
+                <span className="tnum mt-0.5 block font-mono text-[15px] font-bold text-[#10B981]">
+                  {walletCredits} CR
+                </span>
+              </div>
+            </div>
+
+            {/* C2C Pass / Trade Listings */}
+            {C2C_LISTINGS.map((listing) => {
+              const isRequested = requestedC2cIds.includes(listing.id);
+              const title = isVi ? listing.titleVi : listing.titleEn;
+              const wants = isVi ? listing.wantsVi : listing.wantsEn;
+
+              return (
+                <article
+                  key={listing.id}
+                  className="card vioris-card-compact m-nolift overflow-hidden rounded-[18px] border border-zinc-800 bg-[#111114]"
+                >
+                  <div className="v-grid-12 gap-3 p-3">
+                    <div className="v-span-4 overflow-hidden rounded-[10px] border border-zinc-800 bg-[#09090B]">
+                      <img
+                        src={listing.imageUrl}
+                        alt={title}
+                        className="vioris-cover-img aspect-square h-full w-full object-cover"
+                      />
+                    </div>
+
+                    <div className="v-span-8 flex min-w-0 flex-col justify-between py-0.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`rounded-[6px] px-2 py-0.5 font-mono text-[10px] font-bold ${
+                              listing.type === 'PASS'
+                                ? 'border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]'
+                                : 'border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B]'
+                            }`}
+                          >
+                            {listing.type === 'PASS'
+                              ? t('fairmeet.typePass')
+                              : t('fairmeet.typeTrade')}
+                          </span>
+                          <span className="tnum font-mono text-[13.5px] font-bold text-[#F4F4F5]">
+                            {formatRegionPrice(listing.priceVnd, region)}
+                          </span>
+                        </div>
+
+                        <h3 className="mt-1.5 line-clamp-2 font-display text-[14px] font-semibold leading-snug text-[#F4F4F5]">
+                          {title}
+                        </h3>
+
+                        {wants && (
+                          <p className="mt-1 truncate font-sans text-[11px] text-[#F59E0B]">
+                            {t('fairmeet.wantsLabel')} {wants}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex items-center justify-between font-mono text-[10.5px] text-zinc-400">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#F59E0B]/50 bg-[#09090B] text-[9px] font-bold text-[#F59E0B]">
+                            {listing.sellerAvatar}
+                          </span>
+                          <span className="truncate">{listing.sellerName}</span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-zinc-400">
+                          <MapPin className="h-3 w-3 text-[#F59E0B]" />
+                          <span>{listing.district.split('·')[0].trim()}</span>
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-[#F4F4F5]">
-                    {friend?.shortName ?? route.participantName}
-                  </p>
-                  <p className="tnum font-mono text-[10px] text-zinc-500">
-                    {route.distanceKm} km
-                  </p>
-                </button>
+
+                  <div className="border-t border-zinc-800 bg-[#0D0D10] p-2.5">
+                    <button
+                      type="button"
+                      disabled={isRequested || walletCredits < 30}
+                      onClick={() => void handleRequestC2CFairMeet(listing)}
+                      className={`btn flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border font-display text-[13px] font-bold transition ${
+                        isRequested
+                          ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
+                          : walletCredits < 30
+                            ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
+                            : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B]'
+                      }`}
+                    >
+                      {isRequested ? (
+                        <ShieldCheck className="h-4 w-4" />
+                      ) : (
+                        <Handshake className="h-4 w-4" />
+                      )}
+                      <span>
+                        {isRequested
+                          ? t('fairmeet.requestedBtn')
+                          : walletCredits < 30
+                            ? t('fairmeet.insufficientCredits')
+                            : t('fairmeet.requestBtn')}
+                      </span>
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
-        </div>
+        )}
+
+        {/* 9:16 VERTICAL VIDEO EXPORT PREVIEW & DOWNLOAD MODAL */}
+        {videoResult && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('fairmeet.videoModalTitle')}
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-3.5 backdrop-blur-sm"
+          >
+            <div className="card vioris-card-compact w-full overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]">
+              <div className="flex items-start justify-between gap-2 border-b border-zinc-800 p-3.5">
+                <div className="min-w-0">
+                  <p className="font-mono text-[10.5px] font-semibold text-[#10B981]">
+                    9:16 FAIR-MEET EXPORT
+                  </p>
+                  <h3 className="truncate font-display text-[15px] font-bold text-[#F4F4F5]">
+                    {t('fairmeet.videoModalTitle')}
+                  </h3>
+                  <p className="truncate font-sans text-[11.5px] text-zinc-400">
+                    {t('fairmeet.videoModalSub')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVideoResult(null)}
+                  aria-label={t('fairmeet.close')}
+                  className="btn btn--secondary flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-zinc-800 bg-[#18181C] p-0 text-zinc-400"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex justify-center bg-[#09090B] p-3">
+                <video
+                  src={videoResult.url}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  className="h-[340px] w-[191px] rounded-[12px] border border-zinc-800 object-cover shadow-lg"
+                />
+              </div>
+
+              <div className="flex gap-2 border-t border-zinc-800 bg-[#0D0D10] p-3">
+                <a
+                  href={videoResult.url}
+                  download={`vioris-fair-meet-9x16.${videoResult.extension}`}
+                  className="btn btn--primary flex h-11 flex-1 items-center justify-center gap-2 rounded-[10px] border border-[#FBBF24] bg-[#F59E0B] font-display text-[13px] font-bold text-[#09090B]"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>
+                    {t('fairmeet.downloadVideo')} (.{videoResult.extension.toUpperCase()})
+                  </span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setVideoResult(null)}
+                  className="btn btn--secondary h-11 rounded-[10px] border-zinc-800 bg-[#18181C] px-4 font-sans text-[13px] text-zinc-200"
+                >
+                  {t('fairmeet.close')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
