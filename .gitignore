@@ -1,0 +1,10 @@
+# Ignore reference templates & dependencies
+Source_mẫu/
+*.xlsx
+node_modules/
+.env
+.vscode/
+dist/
+coverage/
+*.log
+

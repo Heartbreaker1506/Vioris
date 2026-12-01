@@ -1,0 +1,100 @@
+const {
+  createPayOSTopupLink,
+  getPayOSOrderInfo,
+  cancelPayOSOrder,
+  handlePayOSWebhook,
+  getUserWallet,
+} = require('../services/wallet.service');
+const { getPayOSClient } = require('../config/payos');
+
+async function createPayOSOrderHandler(req, res) {
+  try {
+    const result = await createPayOSTopupLink(req.body || {});
+    return res.status(200).json({ error: 0, message: 'Success', ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      message: err.message || 'Failed to create PayOS order',
+      data: null,
+    });
+  }
+}
+
+async function getPayOSOrderHandler(req, res) {
+  try {
+    const order = await getPayOSOrderInfo(req.params.orderId);
+    return res.status(200).json({ error: 0, message: 'ok', data: order });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      message: err.message || 'failed',
+      data: null,
+    });
+  }
+}
+
+async function cancelPayOSOrderHandler(req, res) {
+  try {
+    const order = await cancelPayOSOrder(
+      req.params.orderId,
+      req.body?.cancellationReason
+    );
+    return res.status(200).json({ error: 0, message: 'ok', data: order });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      message: err.message || 'failed',
+      data: null,
+    });
+  }
+}
+
+async function confirmPayOSWebhookHandler(req, res) {
+  try {
+    const payOS = getPayOSClient();
+    if (!payOS) {
+      return res.status(400).json({
+        error: -1,
+        message: 'PayOS keys not configured in .env',
+      });
+    }
+    await payOS.confirmWebhook(req.body?.webhookUrl);
+    return res.status(200).json({ error: 0, message: 'ok', data: null });
+  } catch (err) {
+    return res.status(500).json({ error: -1, message: err.message, data: null });
+  }
+}
+
+async function payosWebhookHandler(req, res) {
+  try {
+    const result = await handlePayOSWebhook(req.body || {});
+    return res.status(200).json({ error: 0, message: 'Ok', ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({
+      error: -1,
+      message: err.message,
+    });
+  }
+}
+
+async function getWalletHandler(req, res) {
+  try {
+    const data = await getUserWallet(req.params.userId);
+    return res.status(200).json({ success: true, ...data });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+}
+
+module.exports = {
+  createPayOSOrderHandler,
+  getPayOSOrderHandler,
+  cancelPayOSOrderHandler,
+  confirmPayOSWebhookHandler,
+  payosWebhookHandler,
+  getWalletHandler,
+};
+

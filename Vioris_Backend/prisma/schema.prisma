@@ -7,6 +7,18 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum CurrencyCode {
+  USD
+  GBP
+  VND
+}
+
+enum CountryCode {
+  US
+  UK
+  VN
+}
+
 model User {
   id                 String              @id @default(uuid())
   email              String              @unique
@@ -17,6 +29,8 @@ model User {
   deviceToken        String?             @map("device_token")
   tier               String              @default("FREE") // FREE, VIP, PRO, ADMIN
   credits            Int                 @default(100)
+  countryCode        CountryCode         @default(VN) @map("country_code")
+  preferredCurrency  CurrencyCode        @default(USD) @map("preferred_currency")
   defaultLat         Float?              @map("default_lat")
   defaultLng         Float?              @map("default_lng")
   isActive           Boolean             @default(true) @map("is_active")
@@ -27,6 +41,9 @@ model User {
   smartQueues        SmartQueue[]
   dropAlertLogs      DropAlertLog[]
   creditTransactions CreditTransaction[]
+  tradeListings      TradeListing[]
+  buyerBookings      MeetupBooking[]     @relation("BuyerBookings")
+  sellerBookings     MeetupBooking[]     @relation("SellerBookings")
 
   @@map("users")
 }
@@ -35,13 +52,21 @@ model ScarcityTarget {
   id               String         @id @default(uuid())
   userId           String?        @map("user_id")
   name             String
-  platform         String         @default("POPMART") // POPMART, SHOPEE, NIKE, LAZADA
+  category         String?
+  platform         String         @default("POPMART") // POPMART, POPMART_US, POPMART_UK, SHOPIFY, TICKETBOX, BABY_THREE
+  countryCode      CountryCode    @default(US) @map("country_code")
   spuExtId         String?        @map("spu_ext_id")
   skuId            String?        @map("sku_id")
   targetUrl        String         @map("target_url")
   imageUrl         String?        @map("image_url")
   price            Decimal?       @db.Decimal(12, 2)
-  currency         String         @default("USD")
+  basePriceUsd     Decimal?       @db.Decimal(12, 2) @map("base_price_usd")
+  currency         CurrencyCode   @default(USD)
+  retailPriceVnd   Decimal?       @db.Decimal(14, 2) @map("retail_price_vnd")
+  resaleRefVnd     Decimal?       @db.Decimal(14, 2) @map("resale_ref_vnd")
+  sourceChannel    String?        @map("source_channel")
+  shopifyDomain    String?        @map("shopify_domain")
+  shopifyHandle    String?        @map("shopify_handle")
   stockStatus      String         @default("OUT_OF_STOCK") @map("stock_status") // IN_STOCK, OUT_OF_STOCK, RESERVED, LOW_STOCK
   availableBoxes   Int            @default(0) @map("available_boxes")
   checkIntervalSec Int            @default(30) @map("check_interval_sec")
@@ -56,8 +81,10 @@ model ScarcityTarget {
   user             User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   smartQueues      SmartQueue[]
   dropAlertLogs    DropAlertLog[]
+  tradeListings    TradeListing[]
 
   @@index([platform, spuExtId])
+  @@index([countryCode, platform])
   @@index([stockStatus, isActive])
   @@map("scarcity_targets")
 }
@@ -90,7 +117,7 @@ model DropAlertLog {
   id          String         @id @default(uuid())
   targetId    String         @map("target_id")
   userId      String?        @map("user_id")
-  alertType   String         @default("RESTOCK") @map("alert_type") // RESTOCK, BOX_AVAILABLE, PRICE_DROP, RESERVATION_READY
+  alertType   String         @default("RESTOCK") @map("alert_type") // RESTOCK, BOX_AVAILABLE, PRICE_DROP, RESERVATION_READY, SHOPIFY_NEW_ITEM
   channel     String         @default("PUSH") // PUSH, WEBHOOK, EMAIL, IN_APP
   title       String
   message     String
@@ -109,45 +136,120 @@ model DropAlertLog {
 }
 
 model PartnerVenue {
-  id             String   @id @default(uuid())
+  id             String          @id @default(uuid())
   name           String
   brand          String?
-  category       String   @default("CAFE") // CAFE, CO_WORKING, LOUNGE, RESTAURANT
+  category       String          @default("CAFE") // CAFE, CO_WORKING, LOUNGE, RESTAURANT
   address        String
   district       String?
-  city           String   @default("Ho Chi Minh")
+  city           String          @default("Ho Chi Minh")
+  countryCode    CountryCode     @default(VN) @map("country_code")
+  currency       CurrencyCode    @default(VND)
   latitude       Float
   longitude      Float
-  rating         Float    @default(4.5)
-  priceRange     String?  @map("price_range")
-  openHours      String?  @map("open_hours")
-  imageUrl       String?  @map("image_url")
-  isPartner      Boolean  @default(true) @map("is_partner")
-  commissionRate Float    @default(0.1) @map("commission_rate")
+  googlePlaceId  String?         @unique @map("google_place_id")
+  googleMapsUrl  String?         @map("google_maps_url")
+  rating         Float           @default(4.5)
+  reviewCount    Int?            @map("review_count")
+  priceRange     String?         @map("price_range")
+  openHours      String?         @map("open_hours")
+  securityNote   String?         @map("security_note")
+  imageUrl       String?         @map("image_url")
+  isPartner      Boolean         @default(true) @map("is_partner")
+  commissionRate Float           @default(0.1) @map("commission_rate")
   amenities      Json?
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  meetupBookings MeetupBooking[]
 
   @@index([city, category, isActive])
+  @@index([countryCode, city, isActive])
   @@index([latitude, longitude])
   @@map("partner_venues")
 }
 
 model CreditTransaction {
-  id           String   @id @default(uuid())
-  userId       String   @map("user_id")
-  amount       Int
-  balanceAfter Int      @map("balance_after")
-  type         String   // TOPUP, STAKE_QUEUE, DROP_ALERT_FEE, FAIR_MEET_BOOST, REFUND, BONUS
-  referenceId  String?  @map("reference_id")
-  description  String?
-  metadata     Json?
-  createdAt    DateTime @default(now()) @map("created_at")
+  id             String       @id @default(uuid())
+  userId         String       @map("user_id")
+  amount         Int
+  balanceAfter   Int          @map("balance_after")
+  type           String       // TOPUP, PAYOS_TOPUP, STAKE_QUEUE, DROP_ALERT_FEE, FAIR_MEET_BOOST, MEETUP_ESCROW_LOCK, MEETUP_ESCROW_RELEASE, MEETUP_ESCROW_FORFEIT, REFUND, BONUS
+  currency       CurrencyCode @default(VND)
+  amountFiat     Decimal?     @db.Decimal(14, 2) @map("amount_fiat")
+  payosOrderCode String?      @map("payos_order_code")
+  referenceId    String?      @map("reference_id")
+  description    String?
+  metadata       Json?
+  createdAt      DateTime     @default(now()) @map("created_at")
 
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([payosOrderCode])
   @@map("credit_transactions")
 }
 
+model TradeListing {
+  id             String          @id @default(uuid())
+  sellerId       String          @map("seller_id")
+  targetId       String?         @map("target_id")
+  title          String
+  description    String?
+  listingType    String          @default("SELL") @map("listing_type") // SELL, TRADE, BOTH
+  condition      String          @default("SEALED") // SEALED, OPENED_BOX, UNBOXED, TICKET_TRANSFER
+  basePriceUsd   Decimal         @db.Decimal(12, 2) @map("base_price_usd")
+  originalAmount Decimal         @db.Decimal(14, 2) @map("original_amount")
+  currency       CurrencyCode    @default(USD)
+  countryCode    CountryCode     @default(VN) @map("country_code")
+  wantedNote     String?         @map("wanted_note")
+  images         Json?
+  meetupLat      Float?          @map("meetup_lat")
+  meetupLng      Float?          @map("meetup_lng")
+  status         String          @default("ACTIVE") // ACTIVE, RESERVED, COMPLETED, CANCELLED
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  seller         User            @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  target         ScarcityTarget? @relation(fields: [targetId], references: [id], onDelete: SetNull)
+  meetupBookings MeetupBooking[]
+
+  @@index([status, countryCode])
+  @@index([sellerId, status])
+  @@map("trade_listings")
+}
+
+model MeetupBooking {
+  id                  String        @id @default(uuid())
+  listingId           String?       @map("listing_id")
+  buyerId             String        @map("buyer_id")
+  sellerId            String        @map("seller_id")
+  venueId             String        @map("venue_id")
+  scheduledAt         DateTime      @map("scheduled_at")
+  depositCreditsEach  Int           @default(30) @map("deposit_credits_each")
+  buyerDepositLocked  Boolean       @default(true) @map("buyer_deposit_locked")
+  sellerDepositLocked Boolean       @default(true) @map("seller_deposit_locked")
+  escrowStatus        String        @default("LOCKED_BOTH") @map("escrow_status") // PENDING_LOCK, LOCKED_BOTH, COMPLETED_RELEASED, NO_SHOW_FORFEITED, CANCELLED
+  buyerLat            Float?        @map("buyer_lat")
+  buyerLng            Float?        @map("buyer_lng")
+  sellerLat           Float?        @map("seller_lat")
+  sellerLng           Float?        @map("seller_lng")
+  fairnessScore       Float?        @map("fairness_score")
+  routeGeoJson        Json?         @map("route_geojson")
+  googleMapsUrl       String?       @map("google_maps_url")
+  notes               String?
+  confirmedAt         DateTime?     @map("confirmed_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  listing             TradeListing? @relation(fields: [listingId], references: [id], onDelete: SetNull)
+  buyer               User          @relation("BuyerBookings", fields: [buyerId], references: [id], onDelete: Cascade)
+  seller              User          @relation("SellerBookings", fields: [sellerId], references: [id], onDelete: Cascade)
+  venue               PartnerVenue  @relation(fields: [venueId], references: [id], onDelete: Restrict)
+
+  @@index([buyerId, escrowStatus])
+  @@index([sellerId, escrowStatus])
+  @@index([listingId])
+  @@map("meetup_bookings")
+}

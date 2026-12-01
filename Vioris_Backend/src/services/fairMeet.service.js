@@ -492,11 +492,18 @@ function rankVenuesByFairness(participants, candidateVenues, matrix) {
         address: venue.address,
         district: venue.district || null,
         city: venue.city,
+        countryCode: venue.countryCode || 'VN',
         latitude: venue.latitude,
         longitude: venue.longitude,
+        googlePlaceId: venue.googlePlaceId || null,
+        googleMapsUrl:
+          venue.googleMapsUrl ||
+          `https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}`,
         rating: venue.rating,
+        reviewCount: venue.reviewCount || null,
         priceRange: venue.priceRange || null,
         openHours: venue.openHours || null,
+        securityNote: venue.securityNote || null,
         isPartner: venue.isPartner,
         amenities: venue.amenities || [],
         distanceFromMidpointKm: venue.distanceFromMidpointKm,
@@ -709,10 +716,505 @@ async function calculateFairMeetPoint(payload) {
   return result;
 }
 
+const MEETUP_DEPOSIT_CREDITS_EACH = 30;
+
+function extractCoordPoint(raw, label, fallbackUser) {
+  if (raw && typeof raw === 'object') {
+    const lat = Number(raw.lat ?? raw.latitude);
+    const lng = Number(raw.lng ?? raw.lon ?? raw.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return { latitude: lat, longitude: lng };
+    }
+  }
+  if (
+    fallbackUser &&
+    Number.isFinite(Number(fallbackUser.defaultLat)) &&
+    Number.isFinite(Number(fallbackUser.defaultLng))
+  ) {
+    return {
+      latitude: Number(fallbackUser.defaultLat),
+      longitude: Number(fallbackUser.defaultLng),
+    };
+  }
+  const err = new Error(`Missing valid coordinates for ${label}`);
+  err.statusCode = 400;
+  throw err;
+}
+
+/**
+ * Book a C2C Fair-Meet meetup:
+ * 1. Resolves Buyer & Seller coordinates + calls OSRM Fair-Meet engine for midpoint Partner Cafe & GeoJSON
+ * 2. Atomically locks 30 Credits escrow from BOTH Buyer and Seller inside prisma.$transaction
+ * 3. Creates MeetupBooking (LOCKED_BOTH) & marks linked TradeListing as RESERVED
+ */
+async function bookMeetupWithEscrow(payload = {}) {
+  const {
+    listingId,
+    buyerId,
+    sellerId: rawSellerId,
+    buyerLocation,
+    sellerLocation,
+    scheduledAt,
+    venueId,
+    notes,
+  } = payload;
+
+  if (!buyerId) {
+    const err = new Error('buyerId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let listing = null;
+  if (listingId) {
+    listing = await prisma.tradeListing.findUnique({
+      where: { id: listingId },
+    });
+    if (!listing) {
+      const err = new Error('TradeListing not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (listing.status !== 'ACTIVE') {
+      const err = new Error(`TradeListing is not available (status=${listing.status})`);
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+
+  const sellerId = listing ? listing.sellerId : rawSellerId;
+  if (!sellerId) {
+    const err = new Error('sellerId or listingId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  if (buyerId === sellerId) {
+    const err = new Error('Buyer and Seller cannot be the same user');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const [buyer, seller] = await Promise.all([
+    prisma.user.findUnique({ where: { id: buyerId } }),
+    prisma.user.findUnique({ where: { id: sellerId } }),
+  ]);
+
+  if (!buyer) {
+    const err = new Error('Buyer account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (!seller) {
+    const err = new Error('Seller account not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const buyerPoint = extractCoordPoint(buyerLocation, 'buyerLocation', buyer);
+  const sellerPoint = extractCoordPoint(
+    sellerLocation ||
+      (listing && listing.meetupLat && listing.meetupLng
+        ? { lat: listing.meetupLat, lng: listing.meetupLng }
+        : null),
+    'sellerLocation',
+    seller
+  );
+
+  // Calculate OSRM Fair-Meet midpoint cafe & GeoJSON routes
+  const fairMeet = await calculateFairMeetPoint({
+    skipCache: true,
+    participants: [
+      {
+        id: buyer.id,
+        name: buyer.fullName || buyer.email,
+        latitude: buyerPoint.latitude,
+        longitude: buyerPoint.longitude,
+      },
+      {
+        id: seller.id,
+        name: seller.fullName || seller.email,
+        latitude: sellerPoint.latitude,
+        longitude: sellerPoint.longitude,
+      },
+    ],
+  });
+
+  // Resolve persisted PartnerVenue in PostgreSQL (allow explicit venueId override if valid)
+  let selectedVenue = null;
+  if (venueId) {
+    selectedVenue = await prisma.partnerVenue.findUnique({ where: { id: venueId } });
+    if (!selectedVenue) {
+      const err = new Error('Requested PartnerVenue not found');
+      err.statusCode = 404;
+      throw err;
+    }
+  } else {
+    selectedVenue = await prisma.partnerVenue.findUnique({
+      where: { id: fairMeet.bestCafe.id },
+    });
+    if (!selectedVenue) {
+      selectedVenue = await prisma.partnerVenue.findFirst({
+        where: { isActive: true },
+        orderBy: { rating: 'desc' },
+      });
+    }
+  }
+
+  if (!selectedVenue) {
+    const err = new Error('No active PartnerVenue available in database');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  // If user requested a specific venueId different from OSRM top-1, re-compute exact GeoJSON routes to that venue
+  let finalRoutes = fairMeet.routes;
+  let finalGeoJSON = fairMeet.geoJSON;
+  let finalBestCafe = fairMeet.bestCafe;
+  if (venueId && selectedVenue.id !== fairMeet.bestCafe.id) {
+    const customMatrix = await fetchOsrmTravelMatrix(
+      fairMeet.participants,
+      [{ ...selectedVenue, distanceFromMidpointKm: 0 }]
+    );
+    const customEval = rankVenuesByFairness(
+      fairMeet.participants,
+      [{ ...selectedVenue, distanceFromMidpointKm: 0 }],
+      customMatrix
+    )[0];
+    const customRouteData = await fetchParticipantRoutesGeoJSON(
+      fairMeet.participants,
+      customEval
+    );
+    finalRoutes = customRouteData.routes;
+    finalGeoJSON = customRouteData.geoJsonFeatureCollection;
+    finalBestCafe = {
+      ...customEval.venue,
+      fairnessMetrics: customEval.fairnessMetrics,
+    };
+  }
+
+  const scheduledDate = scheduledAt
+    ? new Date(scheduledAt)
+    : new Date(Date.now() + 2 * 60 * 60 * 1000);
+  if (Number.isNaN(scheduledDate.getTime())) {
+    const err = new Error('Invalid scheduledAt datetime');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  // Atomic escrow lock: deduct 30 Credits from BOTH buyer and seller
+  const txOutput = await prisma.$transaction(async (tx) => {
+    const buyerDebit = await tx.user.updateMany({
+      where: {
+        id: buyer.id,
+        credits: { gte: MEETUP_DEPOSIT_CREDITS_EACH },
+      },
+      data: {
+        credits: { decrement: MEETUP_DEPOSIT_CREDITS_EACH },
+      },
+    });
+
+    if (buyerDebit.count === 0) {
+      const err = new Error(
+        `Buyer does not have enough credits. Requires ${MEETUP_DEPOSIT_CREDITS_EACH} Credits deposit.`
+      );
+      err.statusCode = 402;
+      throw err;
+    }
+
+    const sellerDebit = await tx.user.updateMany({
+      where: {
+        id: seller.id,
+        credits: { gte: MEETUP_DEPOSIT_CREDITS_EACH },
+      },
+      data: {
+        credits: { decrement: MEETUP_DEPOSIT_CREDITS_EACH },
+      },
+    });
+
+    if (sellerDebit.count === 0) {
+      const err = new Error(
+        `Seller does not have enough credits. Requires ${MEETUP_DEPOSIT_CREDITS_EACH} Credits deposit.`
+      );
+      err.statusCode = 402;
+      throw err;
+    }
+
+    const [updatedBuyer, updatedSeller] = await Promise.all([
+      tx.user.findUnique({ where: { id: buyer.id }, select: { id: true, credits: true } }),
+      tx.user.findUnique({ where: { id: seller.id }, select: { id: true, credits: true } }),
+    ]);
+
+    if (listing) {
+      const reserveRes = await tx.tradeListing.updateMany({
+        where: { id: listing.id, status: 'ACTIVE' },
+        data: { status: 'RESERVED' },
+      });
+      if (reserveRes.count === 0) {
+        const err = new Error('TradeListing was already reserved by another user');
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+
+    const booking = await tx.meetupBooking.create({
+      data: {
+        listingId: listing ? listing.id : null,
+        buyerId: buyer.id,
+        sellerId: seller.id,
+        venueId: selectedVenue.id,
+        scheduledAt: scheduledDate,
+        depositCreditsEach: MEETUP_DEPOSIT_CREDITS_EACH,
+        buyerDepositLocked: true,
+        sellerDepositLocked: true,
+        escrowStatus: 'LOCKED_BOTH',
+        buyerLat: buyerPoint.latitude,
+        buyerLng: buyerPoint.longitude,
+        sellerLat: sellerPoint.latitude,
+        sellerLng: sellerPoint.longitude,
+        fairnessScore: finalBestCafe.fairnessMetrics?.fairnessScore || null,
+        routeGeoJson: finalGeoJSON,
+        googleMapsUrl: finalBestCafe.googleMapsUrl,
+        notes: notes ? String(notes).trim() : null,
+      },
+    });
+
+    await tx.creditTransaction.createMany({
+      data: [
+        {
+          userId: buyer.id,
+          amount: -MEETUP_DEPOSIT_CREDITS_EACH,
+          balanceAfter: updatedBuyer.credits,
+          type: 'MEETUP_ESCROW_LOCK',
+          currency: 'USD',
+          referenceId: booking.id,
+          description: `Khóa cọc chống bùng ${MEETUP_DEPOSIT_CREDITS_EACH} Credits (Buyer) tại ${selectedVenue.name}`,
+        },
+        {
+          userId: seller.id,
+          amount: -MEETUP_DEPOSIT_CREDITS_EACH,
+          balanceAfter: updatedSeller.credits,
+          type: 'MEETUP_ESCROW_LOCK',
+          currency: 'USD',
+          referenceId: booking.id,
+          description: `Khóa cọc chống bùng ${MEETUP_DEPOSIT_CREDITS_EACH} Credits (Seller) tại ${selectedVenue.name}`,
+        },
+      ],
+    });
+
+    return {
+      booking,
+      buyerRemainingCredits: updatedBuyer.credits,
+      sellerRemainingCredits: updatedSeller.credits,
+    };
+  });
+
+  return {
+    success: true,
+    booking: {
+      id: txOutput.booking.id,
+      listingId: txOutput.booking.listingId,
+      buyerId: txOutput.booking.buyerId,
+      sellerId: txOutput.booking.sellerId,
+      venueId: txOutput.booking.venueId,
+      scheduledAt: txOutput.booking.scheduledAt,
+      escrowStatus: txOutput.booking.escrowStatus,
+      depositCreditsEach: txOutput.booking.depositCreditsEach,
+      createdAt: txOutput.booking.createdAt,
+    },
+    escrow: {
+      depositPerParty: MEETUP_DEPOSIT_CREDITS_EACH,
+      totalLockedCredits: MEETUP_DEPOSIT_CREDITS_EACH * 2,
+      buyerDepositLocked: true,
+      sellerDepositLocked: true,
+      buyerRemainingCredits: txOutput.buyerRemainingCredits,
+      sellerRemainingCredits: txOutput.sellerRemainingCredits,
+    },
+    osrmEngine: fairMeet.osrmEngine,
+    geographicMidpoint: fairMeet.geographicMidpoint,
+    bestCafe: finalBestCafe,
+    routes: finalRoutes,
+    geoJSON: finalGeoJSON,
+  };
+}
+
+async function confirmMeetupBooking(bookingId) {
+  const booking = await prisma.meetupBooking.findUnique({
+    where: { id: bookingId },
+    include: { venue: true },
+  });
+  if (!booking) {
+    const err = new Error('MeetupBooking not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (booking.escrowStatus !== 'LOCKED_BOTH') {
+    const err = new Error(`Booking cannot be confirmed from status ${booking.escrowStatus}`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const refundAmount = booking.depositCreditsEach;
+
+  return prisma.$transaction(async (tx) => {
+    const updatedBooking = await tx.meetupBooking.update({
+      where: { id: bookingId },
+      data: {
+        escrowStatus: 'COMPLETED_RELEASED',
+        buyerDepositLocked: false,
+        sellerDepositLocked: false,
+        confirmedAt: new Date(),
+      },
+    });
+
+    const [updatedBuyer, updatedSeller] = await Promise.all([
+      tx.user.update({
+        where: { id: booking.buyerId },
+        data: { credits: { increment: refundAmount } },
+      }),
+      tx.user.update({
+        where: { id: booking.sellerId },
+        data: { credits: { increment: refundAmount } },
+      }),
+    ]);
+
+    if (booking.listingId) {
+      await tx.tradeListing.update({
+        where: { id: booking.listingId },
+        data: { status: 'COMPLETED' },
+      });
+    }
+
+    await tx.creditTransaction.createMany({
+      data: [
+        {
+          userId: booking.buyerId,
+          amount: refundAmount,
+          balanceAfter: updatedBuyer.credits,
+          type: 'MEETUP_ESCROW_RELEASE',
+          currency: 'USD',
+          referenceId: booking.id,
+          description: `Hoàn cọc ${refundAmount} Credits sau giao dịch thành công tại ${booking.venue.name}`,
+        },
+        {
+          userId: booking.sellerId,
+          amount: refundAmount,
+          balanceAfter: updatedSeller.credits,
+          type: 'MEETUP_ESCROW_RELEASE',
+          currency: 'USD',
+          referenceId: booking.id,
+          description: `Hoàn cọc ${refundAmount} Credits sau giao dịch thành công tại ${booking.venue.name}`,
+        },
+      ],
+    });
+
+    return {
+      success: true,
+      booking: updatedBooking,
+      refundedEach: refundAmount,
+      buyerBalance: updatedBuyer.credits,
+      sellerBalance: updatedSeller.credits,
+    };
+  });
+}
+
+async function reportMeetupNoShow(bookingId, absentParty = 'SELLER') {
+  const party = String(absentParty).toUpperCase();
+  if (!['BUYER', 'SELLER'].includes(party)) {
+    const err = new Error('absentParty must be BUYER or SELLER');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const booking = await prisma.meetupBooking.findUnique({
+    where: { id: bookingId },
+    include: { venue: true },
+  });
+  if (!booking) {
+    const err = new Error('MeetupBooking not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (booking.escrowStatus !== 'LOCKED_BOTH') {
+    const err = new Error(`Booking is already finalized (${booking.escrowStatus})`);
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const presentUserId = party === 'BUYER' ? booking.sellerId : booking.buyerId;
+  const compensation = Math.floor(booking.depositCreditsEach / 2); // 15 Credits bonus from no-show's 30
+  const totalToPresent = booking.depositCreditsEach + compensation;
+
+  return prisma.$transaction(async (tx) => {
+    const updatedBooking = await tx.meetupBooking.update({
+      where: { id: bookingId },
+      data: {
+        escrowStatus: 'NO_SHOW_FORFEITED',
+        buyerDepositLocked: false,
+        sellerDepositLocked: false,
+      },
+    });
+
+    const updatedPresent = await tx.user.update({
+      where: { id: presentUserId },
+      data: { credits: { increment: totalToPresent } },
+    });
+
+    if (booking.listingId) {
+      await tx.tradeListing.update({
+        where: { id: booking.listingId },
+        data: { status: 'ACTIVE' },
+      });
+    }
+
+    await tx.creditTransaction.create({
+      data: {
+        userId: presentUserId,
+        amount: totalToPresent,
+        balanceAfter: updatedPresent.credits,
+        type: 'MEETUP_ESCROW_FORFEIT',
+        currency: 'USD',
+        referenceId: booking.id,
+        description: `Hoàn cọc ${booking.depositCreditsEach} + bồi thường ${compensation} Credits do ${party} bùng hẹn`,
+      },
+    });
+
+    return {
+      success: true,
+      booking: updatedBooking,
+      absentParty: party,
+      presentUserAwardedCredits: totalToPresent,
+      presentUserBalance: updatedPresent.credits,
+    };
+  });
+}
+
+async function getMeetupBookingById(bookingId) {
+  const booking = await prisma.meetupBooking.findUnique({
+    where: { id: bookingId },
+    include: {
+      venue: true,
+      listing: true,
+      buyer: { select: { id: true, fullName: true, email: true, credits: true } },
+      seller: { select: { id: true, fullName: true, email: true, credits: true } },
+    },
+  });
+  if (!booking) {
+    const err = new Error('MeetupBooking not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return booking;
+}
+
 module.exports = {
   normalizeParticipants,
   calculateGeographicMidpoint,
   haversineDistanceKm,
   calculateFairMeetPoint,
+  bookMeetupWithEscrow,
+  confirmMeetupBooking,
+  reportMeetupNoShow,
+  getMeetupBookingById,
 };
 

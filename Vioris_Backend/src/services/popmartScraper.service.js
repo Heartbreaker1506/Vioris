@@ -7,6 +7,38 @@ const {
 } = require('node-tls-client');
 const prisma = require('../config/prisma');
 const cacheService = require('../config/redis');
+const { toBaseUsd, buildPriceBreakdown } = require('../utils/currency');
+
+const REGION_CONFIG = {
+  US: {
+    countryCode: 'US',
+    pathPrefix: 'us',
+    currency: 'USD',
+    acceptLanguage: 'en-US,en;q=0.9',
+    baseUrl: 'https://www.popmart.com/us',
+  },
+  UK: {
+    countryCode: 'UK',
+    pathPrefix: 'gb',
+    currency: 'GBP',
+    acceptLanguage: 'en-GB,en;q=0.9',
+    baseUrl: 'https://www.popmart.com/gb',
+  },
+  VN: {
+    countryCode: 'VN',
+    pathPrefix: 'vn',
+    currency: 'VND',
+    acceptLanguage: 'vi-VN,vi;q=0.9,en-US;q=0.8',
+    baseUrl: 'https://www.popmart.com/vn',
+  },
+};
+
+function resolveRegionConfig(regionInput = 'US') {
+  const upper = String(regionInput || 'US').trim().toUpperCase();
+  if (upper === 'GB' || upper === 'UK') return REGION_CONFIG.UK;
+  if (upper === 'VN') return REGION_CONFIG.VN;
+  return REGION_CONFIG.US;
+}
 
 /**
  * PopMart Blindbox Set IDs referenced from popmart-bot-api
@@ -140,7 +172,7 @@ async function verifyIphone15Fingerprint() {
 /**
  * Parse PopMart product / Pop-Now HTML page & Next.js hydration payload
  */
-function parsePopmartHtml(html, targetUrl, setId) {
+function parsePopmartHtml(html, targetUrl, setId, regionCfg = REGION_CONFIG.US) {
   const $ = cheerio.load(html);
   const pageTitle =
     $('title').first().text().trim() ||
@@ -171,48 +203,67 @@ function parsePopmartHtml(html, targetUrl, setId) {
     cdnAssetPrefix = cdnMatch[0];
   }
 
-  // Known PopMart Set catalog mapping
+  // Known PopMart Set catalog mapping (USD base + region currency)
   const setCatalog = {
     '40': {
       name: 'THE MONSTERS - Exciting Macaron Vinyl Face Blind Box',
       series: 'THE MONSTERS (Labubu)',
-      price: 17.99,
-      currency: 'USD',
+      priceUsd: 17.99,
+      priceGbp: 14.99,
     },
     '171': {
       name: 'THE MONSTERS COCA-COLA Series Vinyl Face Blind Box',
       series: 'THE MONSTERS x COCA-COLA',
-      price: 21.99,
-      currency: 'USD',
+      priceUsd: 21.99,
+      priceGbp: 17.99,
     },
     '195': {
       name: 'THE MONSTERS - Big Into Energy Series Blind Box',
       series: 'THE MONSTERS (Labubu V3)',
-      price: 21.99,
-      currency: 'USD',
+      priceUsd: 21.99,
+      priceGbp: 17.99,
     },
     '209': {
       name: 'League of Legends Arcane Series Figures Blind Box',
       series: 'League of Legends Arcane',
-      price: 19.99,
-      currency: 'USD',
+      priceUsd: 19.99,
+      priceGbp: 15.99,
     },
     '220': {
       name: 'CRYBABY Hug You Series Plush Blind Box',
       series: 'CRYBABY',
-      price: 19.99,
-      currency: 'USD',
+      priceUsd: 19.99,
+      priceGbp: 15.99,
+    },
+    '675': {
+      name: 'THE MONSTERS - Exciting Macaron Vinyl Face Blind Box',
+      series: 'THE MONSTERS (Labubu)',
+      priceUsd: 17.99,
+      priceGbp: 14.99,
     },
   };
 
   const catalogInfo = setId && setCatalog[String(setId)] ? setCatalog[String(setId)] : null;
+  const basePriceUsd = catalogInfo ? catalogInfo.priceUsd : 19.99;
+  const regionalPrice =
+    regionCfg.currency === 'GBP'
+      ? catalogInfo?.priceGbp || toBaseUsd(basePriceUsd, 'USD')
+      : basePriceUsd;
+
+  const isOutOfStock =
+    /out of stock|sold out|notify me/i.test(html) &&
+    !/add to bag|add to cart|pick one to shake/i.test(html);
 
   return {
     pageTitle,
     productName: catalogInfo ? catalogInfo.name : pageTitle,
     series: catalogInfo ? catalogInfo.series : 'POP MART Blind Box',
-    price: catalogInfo ? catalogInfo.price : 19.99,
-    currency: catalogInfo ? catalogInfo.currency : 'USD',
+    region: regionCfg.countryCode,
+    price: regionalPrice,
+    basePriceUsd,
+    currency: regionCfg.currency,
+    priceBreakdown: buildPriceBreakdown(basePriceUsd),
+    detectedStockStatus: isOutOfStock ? 'OUT_OF_STOCK' : 'IN_STOCK',
     description: metaDescription,
     imageUrl: ogImage,
     targetUrl,
@@ -240,19 +291,20 @@ function filterAvailableBoxes(boxesPayload, setId = PopmartSet.EXCITING_MACARON)
 
 /**
  * Scrape PopMart product or Pop-Now blindbox set using Safari iPhone 15 TLS fingerprint
- * Guarantees bypassing Akamai/Cloudflare TLS blocks (returns 200 OK instead of 403 Forbidden)
+ * Supports multi-region PopMart US (popmart.com/us) and PopMart UK (popmart.com/gb)
  */
 async function scrapePopmartProduct(options = {}) {
   await ensureTLSInitialized();
 
+  const regionCfg = resolveRegionConfig(options.region || 'US');
   const setId = options.setId || PopmartSet.EXCITING_MACARON;
   const targetUrl =
     options.url ||
-    `https://www.popmart.com/us/pop-now/set/${setId}`;
+    `${regionCfg.baseUrl}/pop-now/set/${setId}`;
   const profileIndex = options.profileIndex || 0;
   const useCache = options.useCache !== undefined ? options.useCache : false;
 
-  const cacheKey = `popmart:scrape:${targetUrl}`;
+  const cacheKey = `popmart:scrape:${regionCfg.countryCode}:${targetUrl}`;
   if (useCache) {
     const cached = await cacheService.get(cacheKey);
     if (cached) {
@@ -260,7 +312,11 @@ async function scrapePopmartProduct(options = {}) {
     }
   }
 
-  const { session, profile } = createIphone15Session(profileIndex);
+  const { session, profile } = createIphone15Session(profileIndex, {
+    headers: {
+      'accept-language': regionCfg.acceptLanguage,
+    },
+  });
   const startedAt = Date.now();
 
   try {
@@ -272,18 +328,20 @@ async function scrapePopmartProduct(options = {}) {
     const html = await response.text();
     const status = response.status;
 
-    const parsedProduct = parsePopmartHtml(html, targetUrl, setId);
+    const parsedProduct = parsePopmartHtml(html, targetUrl, setId, regionCfg);
 
-    // Check if optional box set data is embedded or simulate BubuClient box evaluation
     const boxEvaluation = {
       setId: Number(setId),
+      region: regionCfg.countryCode,
       checkedAt: new Date().toISOString(),
-      directSetUrl: `https://www.popmart.com/us/pop-now/set/${setId}`,
-      sampleReservationUrlFormat: `https://www.popmart.com/us/pop-now/box/${setId}?boxNo=BOX_NO`,
+      directSetUrl: `${regionCfg.baseUrl}/pop-now/set/${setId}`,
+      sampleReservationUrlFormat: `${regionCfg.baseUrl}/pop-now/box/${setId}?boxNo=BOX_NO`,
     };
 
     const result = {
       success: status >= 200 && status < 300,
+      region: regionCfg.countryCode,
+      currency: regionCfg.currency,
       httpStatus: status,
       statusText: status === 200 ? '200 OK' : `HTTP ${status}`,
       bypassedProtection: status === 200,
@@ -313,7 +371,7 @@ async function scrapePopmartProduct(options = {}) {
       try {
         await prisma.scarcityTarget.updateMany({
           where: {
-            platform: 'POPMART',
+            platform: { startsWith: 'POPMART' },
             spuExtId: String(setId),
           },
           data: {
@@ -333,6 +391,40 @@ async function scrapePopmartProduct(options = {}) {
 }
 
 /**
+ * Scrape both PopMart US (popmart.com/us) and PopMart UK (popmart.com/gb) in one pass
+ */
+async function scrapePopmartUsAndUk(options = {}) {
+  const setId = options.setId || PopmartSet.EXCITING_MACARON;
+  const [usResult, ukResult] = await Promise.all([
+    scrapePopmartProduct({
+      region: 'US',
+      setId,
+      url: options.usUrl,
+      profileIndex: 0,
+      useCache: options.useCache || false,
+      syncDatabase: options.syncDatabase,
+    }),
+    scrapePopmartProduct({
+      region: 'UK',
+      setId,
+      url: options.ukUrl,
+      profileIndex: 1,
+      useCache: options.useCache || false,
+      syncDatabase: options.syncDatabase,
+    }),
+  ]);
+
+  return {
+    success: usResult.success && ukResult.success,
+    setId: Number(setId),
+    regions: {
+      US: usResult,
+      UK: ukResult,
+    },
+  };
+}
+
+/**
  * Cleanly shut down native TLS worker pool when process exits
  */
 async function shutdownPopmartTLS() {
@@ -346,10 +438,13 @@ module.exports = {
   PopmartSet,
   BOX_STATUS,
   IPHONE_15_PROFILES,
+  REGION_CONFIG,
+  resolveRegionConfig,
   ensureTLSInitialized,
   createIphone15Session,
   verifyIphone15Fingerprint,
   scrapePopmartProduct,
+  scrapePopmartUsAndUk,
   filterAvailableBoxes,
   sleep,
   shutdownPopmartTLS,
