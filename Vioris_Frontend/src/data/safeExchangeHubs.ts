@@ -1,9 +1,10 @@
 import type { SafeExchangeHub } from '../types/vioris';
 
-// Verified Safe Exchange Hubs imported from Drive: 50 Quán Cafe Đối Tác Sơ Tuyển - Vioris Fair-Meet.xlsx
+// 70 Verified Safe Exchange Hubs (50 VN + 20 US/UK) from Drive Excels & importExcelData Place IDs
 export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
   {
-    "id": "hub-1",
+    "id": "hub-vn-1",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 1",
     "name": "Starbucks Vincom Dong Khoi",
@@ -11,10 +12,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.778052,
     "longitude": 106.7019,
     "rating": 4.8,
-    "parkingNote": "Hầm giữ xe TTTM Vincom Center, bảo vệ trực 24/7"
+    "parkingNote": "Hầm giữ xe TTTM Vincom Center, bảo vệ trực 24/7",
+    "googlePlaceId": "ChIJVa4uY7ovdTERBbSiuLqow_U"
   },
   {
-    "id": "hub-2",
+    "id": "hub-vn-2",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 1",
     "name": "Highlands Coffee (Saigon Centre)",
@@ -22,10 +25,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.773256,
     "longitude": 106.700578,
     "rating": 4.4,
-    "parkingNote": "Tầng hầm B2 Saigon Centre / Takashimaya, an ninh mall chặt chẽ"
+    "parkingNote": "Tầng hầm B2 Saigon Centre / Takashimaya, an ninh mall chặt chẽ",
+    "googlePlaceId": "ChIJoYurU0cvdTERvPPB9Sskpo8"
   },
   {
-    "id": "hub-3",
+    "id": "hub-vn-3",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 1",
     "name": "Highlands Coffee Saigon Post Office",
@@ -33,10 +38,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.779884,
     "longitude": 106.699943,
     "rating": 4.2,
-    "parkingNote": "Bãi đậu xe miễn phí, khu trung tâm đông đúc sáng sủa"
+    "parkingNote": "Bãi đậu xe miễn phí, khu trung tâm đông đúc sáng sủa",
+    "googlePlaceId": "ChIJH10IWDEvdTERDcIzEqS0ZYk"
   },
   {
-    "id": "hub-4",
+    "id": "hub-vn-4",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 1",
     "name": "KATINAT BẾN BẠCH ĐẰNG",
@@ -44,10 +51,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.775278,
     "longitude": 106.706944,
     "rating": 4.3,
-    "parkingNote": "Mặt tiền lớn Bến Bạch Đằng, có bãi giữ xe trả phí"
+    "parkingNote": "Mặt tiền lớn Bến Bạch Đằng, có bãi giữ xe trả phí",
+    "googlePlaceId": "ChIJkbXHKwAvdTER2nyVAWkOlww"
   },
   {
-    "id": "hub-5",
+    "id": "hub-vn-5",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 3",
     "name": "Highlands Coffee (Hồ Con Rùa)",
@@ -55,10 +64,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.782778,
     "longitude": 106.695833,
     "rating": 4.1,
-    "parkingNote": "Bãi đậu xe miễn phí, nhiều chỗ ngay vòng xoay Hồ Con Rùa"
+    "parkingNote": "Bãi đậu xe miễn phí, nhiều chỗ ngay vòng xoay Hồ Con Rùa",
+    "googlePlaceId": "ChIJIW0zjDYvdTER1N_9gSew85s"
   },
   {
-    "id": "hub-6",
+    "id": "hub-vn-6",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 3",
     "name": "Sori cafe & more",
@@ -66,10 +77,38 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.78205,
     "longitude": 106.68751,
     "rating": 4.5,
-    "parkingNote": "Biệt thự lớn, không gian rộng, có bãi đậu xe"
+    "parkingNote": "Biệt thự lớn, không gian rộng, có bãi đậu xe",
+    "googlePlaceId": "ChIJA2lp-0cvdTER5k2PvZBCMg0"
   },
   {
-    "id": "hub-9",
+    "id": "hub-vn-7",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Quận 3",
+    "name": "The Coffee House - Cao Thắng - Bàn Cờ",
+    "address": "86-88 Cao Thắng, Bàn Cờ, Hồ Chí Minh",
+    "latitude": 10.768925,
+    "longitude": 106.683156,
+    "rating": 4.3,
+    "parkingNote": "Mặt tiền lớn nhiều tầng, bãi xe miễn phí thường nhiều chỗ",
+    "googlePlaceId": "ChIJz1DgnSEvdTER39rdX1SQ8NQ"
+  },
+  {
+    "id": "hub-vn-8",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Quận 3",
+    "name": "Katinat (173 Võ Thị Sáu)",
+    "address": "173 Võ Thị Sáu, Xuân Hòa, Hồ Chí Minh",
+    "latitude": 10.78582,
+    "longitude": 106.68691,
+    "rating": 4.2,
+    "parkingNote": "Biệt thự quy mô lớn, bãi đậu xe miễn phí thường nhiều chỗ",
+    "googlePlaceId": "ChIJdy--WwAvdTERPZbUS1BDL10"
+  },
+  {
+    "id": "hub-vn-9",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Bình Thạnh",
     "name": "Starbucks (Landmark 81)",
@@ -77,10 +116,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.795025,
     "longitude": 106.721909,
     "rating": 4.3,
-    "parkingNote": "Hầm gửi xe Landmark 81 rất rộng, an ninh Vinhomes chặt chẽ"
+    "parkingNote": "Hầm gửi xe Landmark 81 rất rộng, an ninh Vinhomes chặt chẽ",
+    "googlePlaceId": "ChIJ8d-j2LgpdTERHK8vrf2xn2Q"
   },
   {
-    "id": "hub-10",
+    "id": "hub-vn-10",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Bình Thạnh",
     "name": "Phê La - Landmark 81",
@@ -88,10 +129,25 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.795025,
     "longitude": 106.721909,
     "rating": 4.8,
-    "parkingNote": "Nằm trong Vincom Landmark 81, hầm giữ xe & bảo vệ tòa nhà"
+    "parkingNote": "Nằm trong Vincom Landmark 81, hầm giữ xe & bảo vệ tòa nhà",
+    "googlePlaceId": "ChIJFSa-vqYpdTERkaQsObCFld8"
   },
   {
-    "id": "hub-12",
+    "id": "hub-vn-11",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Bình Thạnh",
+    "name": "Chidori Coffee in Bed - Võ Oanh",
+    "address": "66 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh",
+    "latitude": 10.804858,
+    "longitude": 106.716761,
+    "rating": 4.5,
+    "parkingNote": "Café Space tầng trệt mở sáng, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJTQegNi8pdTER_0ijn09LsUU"
+  },
+  {
+    "id": "hub-vn-12",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Phú Nhuận",
     "name": "The Coffee House - Huỳnh Văn Bánh",
@@ -99,10 +155,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.7917,
     "longitude": 106.67012,
     "rating": 4.3,
-    "parkingNote": "Nhà 3 tầng thoáng sáng, bãi đậu xe miễn phí nhiều chỗ"
+    "parkingNote": "Nhà 3 tầng thoáng sáng, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJ46D7FNQodTERS5R3Vddq02w"
   },
   {
-    "id": "hub-13",
+    "id": "hub-vn-13",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Phú Nhuận",
     "name": "Highlands Coffee 213 Hoàng Văn Thụ",
@@ -110,10 +168,25 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.79787,
     "longitude": 106.65843,
     "rating": 4.1,
-    "parkingNote": "Mặt tiền lớn Hoàng Văn Thụ, bãi đậu xe miễn phí & bảo vệ"
+    "parkingNote": "Mặt tiền lớn Hoàng Văn Thụ, bãi đậu xe miễn phí & bảo vệ",
+    "googlePlaceId": "ChIJ1YDxv0spdTERyKmu13FWeSY"
   },
   {
-    "id": "hub-15",
+    "id": "hub-vn-14",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Phú Nhuận",
+    "name": "Cheese Coffee Hoa Lan",
+    "address": "47G Hoa Lan, Cầu Kiệu, Hồ Chí Minh",
+    "latitude": 10.79989,
+    "longitude": 106.68974,
+    "rating": 4.2,
+    "parkingNote": "Khu Phan Xích Long - Hoa Lan, không gian rộng, bãi xe miễn phí",
+    "googlePlaceId": "ChIJ0cP2zfUpdTERC3F_njA1z6Q"
+  },
+  {
+    "id": "hub-vn-15",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 10",
     "name": "Starbucks Vạn Hạnh Mall",
@@ -121,10 +194,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.770278,
     "longitude": 106.669444,
     "rating": 4.1,
-    "parkingNote": "Hầm gửi xe Vạn Hạnh Mall thẻ từ & bảo vệ TTTM trực"
+    "parkingNote": "Hầm gửi xe Vạn Hạnh Mall thẻ từ & bảo vệ TTTM trực",
+    "googlePlaceId": "ChIJs0-i4N0udTER99dgrYAYfBU"
   },
   {
-    "id": "hub-16",
+    "id": "hub-vn-16",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 10",
     "name": "Phê La - Trường Sơn",
@@ -132,10 +207,25 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.785,
     "longitude": 106.664444,
     "rating": 4,
-    "parkingNote": "Cư xá Bắc Hải rộng thoáng, bãi đậu xe miễn phí nhiều chỗ"
+    "parkingNote": "Cư xá Bắc Hải rộng thoáng, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJGyGSMlgvdTER_CYrDTGzSZg"
   },
   {
-    "id": "hub-18",
+    "id": "hub-vn-17",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Quận 10",
+    "name": "Cheese Coffee (Sư Vạn Hạnh)",
+    "address": "782 Sư Vạn Hạnh, Hòa Hưng, Hồ Chí Minh",
+    "latitude": 10.7719,
+    "longitude": 106.6678,
+    "rating": 4.2,
+    "parkingNote": "Quán 3 tầng mặt tiền Sư Vạn Hạnh, bãi xe miễn phí & giữ xe hộ",
+    "googlePlaceId": "ChIJR501bNwudTER3k1rzOFCzak"
+  },
+  {
+    "id": "hub-vn-18",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "TP. Thủ Đức",
     "name": "Starbucks (Thảo Điền)",
@@ -143,10 +233,38 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.800278,
     "longitude": 106.733611,
     "rating": 4.4,
-    "parkingNote": "Mặt bằng độc lập rộng rãi, bãi đậu xe miễn phí nhiều chỗ"
+    "parkingNote": "Mặt bằng độc lập rộng rãi, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJmyrL0xAmdTERmGJSF0uNHFY"
   },
   {
-    "id": "hub-21",
+    "id": "hub-vn-19",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "TP. Thủ Đức",
+    "name": "The Coffee House - Xuân Thủy",
+    "address": "57 Xuân Thủy, An Khánh, Hồ Chí Minh",
+    "latitude": 10.80352,
+    "longitude": 106.73361,
+    "rating": 4.3,
+    "parkingNote": "Mặt tiền Xuân Thủy thoáng sáng, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJPT0pE04ndTERiTYpzGCiBf8"
+  },
+  {
+    "id": "hub-vn-20",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "TP. Thủ Đức",
+    "name": "Phê La (Xuân Thủy)",
+    "address": "89A Xuân Thủy, An Khánh, Hồ Chí Minh",
+    "latitude": 10.80321,
+    "longitude": 106.73412,
+    "rating": 4.1,
+    "parkingNote": "Quy mô rất lớn, có khu trong nhà & sân vườn, bãi xe miễn phí",
+    "googlePlaceId": "ChIJYUXHpHIndTERwhC8mitmiPY"
+  },
+  {
+    "id": "hub-vn-21",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 7",
     "name": "Starbucks (Crescent Strip)",
@@ -154,10 +272,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.728981,
     "longitude": 106.718692,
     "rating": 4.3,
-    "parkingNote": "Cạnh Crescent Mall & Hồ Bán Nguyệt, bãi xe rộng & an ninh PMH"
+    "parkingNote": "Cạnh Crescent Mall & Hồ Bán Nguyệt, bãi xe rộng & an ninh PMH",
+    "googlePlaceId": "ChIJMyxb4YsvdTERloX13DjUftA"
   },
   {
-    "id": "hub-22",
+    "id": "hub-vn-22",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Quận 7",
     "name": "The Coffee House - Nguyễn Thị Thập",
@@ -165,10 +285,25 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.73871,
     "longitude": 106.7102,
     "rating": 4.3,
-    "parkingNote": "Mặt tiền Nguyễn Thị Thập sáng sủa, bãi xe miễn phí nhiều chỗ"
+    "parkingNote": "Mặt tiền Nguyễn Thị Thập sáng sủa, bãi xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJLa8ztpwvdTERw3VX2CQRurE"
   },
   {
-    "id": "hub-24",
+    "id": "hub-vn-23",
+    "countryCode": "VN",
+    "city": "TP.HCM",
+    "district": "Quận 7",
+    "name": "Katinat (Nguyễn Thị Thập)",
+    "address": "332 Nguyễn Thị Thập, Tân Hưng, Hồ Chí Minh",
+    "latitude": 10.73831,
+    "longitude": 106.71282,
+    "rating": 4.2,
+    "parkingNote": "Mặt tiền lớn Nguyễn Thị Thập, bãi đậu xe miễn phí nhiều chỗ",
+    "googlePlaceId": "ChIJi8h-taUvdTERWKjKjpdi1MY"
+  },
+  {
+    "id": "hub-vn-24",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Tân Bình",
     "name": "KATINAT Nhà Ga T3",
@@ -176,10 +311,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.81889,
     "longitude": 106.65194,
     "rating": 4.8,
-    "parkingNote": "Tầng trệt Nhà ga T3 Tân Sơn Nhất, an ninh sân bay cực cao"
+    "parkingNote": "Tầng trệt Nhà ga T3 Tân Sơn Nhất, an ninh sân bay cực cao",
+    "googlePlaceId": "ChIJG5fdWjkpdTERJZLe4HeJEmA"
   },
   {
-    "id": "hub-25",
+    "id": "hub-vn-25",
+    "countryCode": "VN",
     "city": "TP.HCM",
     "district": "Tân Bình",
     "name": "Highlands Coffee Drive Thru Hoàng Văn Thụ",
@@ -187,10 +324,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 10.8012,
     "longitude": 106.6643,
     "rating": 4.1,
-    "parkingNote": "Không gian Drive-Thru rất rộng, bãi xe miễn phí đối diện CV HVT"
+    "parkingNote": "Không gian Drive-Thru rất rộng, bãi xe miễn phí đối diện CV HVT",
+    "googlePlaceId": "ChIJ8-c3X0UpdTERMadKZSusCUE"
   },
   {
-    "id": "hub-26",
+    "id": "hub-vn-26",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hoàn Kiếm",
     "name": "Xofa Café & Bistro",
@@ -198,10 +337,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.029372,
     "longitude": 105.843547,
     "rating": 4.5,
-    "parkingNote": "Mở 24/24, sân rộng, bãi đỗ xe & bảo vệ khu phố ẩm thực"
+    "parkingNote": "Mở 24/24, sân rộng, bãi đỗ xe & bảo vệ khu phố ẩm thực",
+    "googlePlaceId": "ChIJ32cXs5erNTERsqdVf0cP-mg"
   },
   {
-    "id": "hub-27",
+    "id": "hub-vn-27",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hoàn Kiếm",
     "name": "All Day Coffee",
@@ -209,10 +350,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.020579,
     "longitude": 105.848361,
     "rating": 4.7,
-    "parkingNote": "Bãi đỗ xe miễn phí nhiều chỗ, mặt phố lớn Quang Trung"
+    "parkingNote": "Bãi đỗ xe miễn phí nhiều chỗ, mặt phố lớn Quang Trung",
+    "googlePlaceId": "ChIJG54cRgCrNTERVZ6BH5uS0-E"
   },
   {
-    "id": "hub-28",
+    "id": "hub-vn-28",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hoàn Kiếm",
     "name": "Starbucks Pacific Place",
@@ -220,10 +363,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.024926,
     "longitude": 105.843514,
     "rating": 4.6,
-    "parkingNote": "Tòa nhà hạng A Pacific Place, hầm gửi xe & bảo vệ 24/7"
+    "parkingNote": "Tòa nhà hạng A Pacific Place, hầm gửi xe & bảo vệ 24/7",
+    "googlePlaceId": "ChIJPSYrA62rNTERAFNwN_uLhRk"
   },
   {
-    "id": "hub-29",
+    "id": "hub-vn-29",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hoàn Kiếm",
     "name": "Café Giảng",
@@ -231,10 +376,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.033466,
     "longitude": 105.854518,
     "rating": 4.4,
-    "parkingNote": "Có người giữ xe riêng (lấy phiếu thanh toán miễn phí gửi xe)"
+    "parkingNote": "Có người giữ xe riêng (lấy phiếu thanh toán miễn phí gửi xe)",
+    "googlePlaceId": "ChIJXTOF7sCrNTERY3MOxYpAo_w"
   },
   {
-    "id": "hub-30",
+    "id": "hub-vn-30",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Đống Đa",
     "name": "Starbucks Vincom Phạm Ngọc Thạch",
@@ -242,10 +389,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.006282,
     "longitude": 105.832016,
     "rating": 4.2,
-    "parkingNote": "Hầm TTTM Vincom Phạm Ngọc Thạch, bảo vệ & camera TTTM"
+    "parkingNote": "Hầm TTTM Vincom Phạm Ngọc Thạch, bảo vệ & camera TTTM",
+    "googlePlaceId": "ChIJZZOWVH6sNTER0f0wwKtEBdM"
   },
   {
-    "id": "hub-31",
+    "id": "hub-vn-31",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Đống Đa",
     "name": "The Coffee House (Thái Hà)",
@@ -253,10 +402,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.009231,
     "longitude": 105.823711,
     "rating": 4.2,
-    "parkingNote": "Bãi đỗ xe miễn phí & nhân viên trông xe (valet parking)"
+    "parkingNote": "Bãi đỗ xe miễn phí & nhân viên trông xe (valet parking)",
+    "googlePlaceId": "ChIJyUatFrutNTERNeTQsLHAg54"
   },
   {
-    "id": "hub-32",
+    "id": "hub-vn-32",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Đống Đa",
     "name": "Highlands Coffee Mipec Tay Son HN",
@@ -264,10 +415,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.005576,
     "longitude": 105.823765,
     "rating": 4.2,
-    "parkingNote": "Hầm/nhà xe có mái che TTTM Mipec Tây Sơn, bảo vệ tòa nhà"
+    "parkingNote": "Hầm/nhà xe có mái che TTTM Mipec Tây Sơn, bảo vệ tòa nhà",
+    "googlePlaceId": "ChIJqVhq6h-tNTER92YZxCQUUpY"
   },
   {
-    "id": "hub-33",
+    "id": "hub-vn-33",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Đống Đa",
     "name": "Maison Marou Café Ha Noi Centre",
@@ -275,10 +428,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.031504,
     "longitude": 105.830704,
     "rating": 4.4,
-    "parkingNote": "Trong tổ hợp TTTM Hanoi Centre, hầm gửi xe & bảo vệ TTTM"
+    "parkingNote": "Trong tổ hợp TTTM Hanoi Centre, hầm gửi xe & bảo vệ TTTM",
+    "googlePlaceId": "ChIJLy7MR96rNTERuVyC_lrLHZU"
   },
   {
-    "id": "hub-34",
+    "id": "hub-vn-34",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Ba Đình",
     "name": "Starbucks Lotte Liễu Giai",
@@ -286,10 +441,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.03235,
     "longitude": 105.8126,
     "rating": 4.6,
-    "parkingNote": "Hầm TTTM Lotte Center, an ninh tòa nhà hạng A"
+    "parkingNote": "Hầm TTTM Lotte Center, an ninh tòa nhà hạng A",
+    "googlePlaceId": "ChIJJZgOoHurNTERd1Z2oGMzu68"
   },
   {
-    "id": "hub-35",
+    "id": "hub-vn-35",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Ba Đình",
     "name": "Starbucks Vincom Metropolis",
@@ -297,10 +454,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.03174,
     "longitude": 105.813964,
     "rating": 4.6,
-    "parkingNote": "Hầm TTTM Vincom Metropolis, bảo vệ TTTM trực 24/7"
+    "parkingNote": "Hầm TTTM Vincom Metropolis, bảo vệ TTTM trực 24/7",
+    "googlePlaceId": "ChIJiSH1mU2rNTERARSQYsZVaHk"
   },
   {
-    "id": "hub-36",
+    "id": "hub-vn-36",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Ba Đình",
     "name": "Highlands Coffee Capital Place Ha Noi",
@@ -308,10 +467,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.03174,
     "longitude": 105.813964,
     "rating": 4.1,
-    "parkingNote": "Tòa văn phòng hạng A Capital Place, hầm gửi xe & thẻ từ an ninh"
+    "parkingNote": "Tòa văn phòng hạng A Capital Place, hầm gửi xe & thẻ từ an ninh",
+    "googlePlaceId": "ChIJm9nRTdKrNTER6DLGJfmP8n0"
   },
   {
-    "id": "hub-37",
+    "id": "hub-vn-37",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Ba Đình",
     "name": "Garden Cafe",
@@ -319,10 +480,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.042924,
     "longitude": 105.839728,
     "rating": 5,
-    "parkingNote": "Bãi đỗ xe miễn phí mặt phố Quán Thánh yên tĩnh"
+    "parkingNote": "Bãi đỗ xe miễn phí mặt phố Quán Thánh yên tĩnh",
+    "googlePlaceId": "ChIJg3taWaWrNTERuIAbHYJgX64"
   },
   {
-    "id": "hub-38",
+    "id": "hub-vn-38",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Cầu Giấy",
     "name": "Starbucks IPH",
@@ -330,10 +493,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.035972,
     "longitude": 105.782443,
     "rating": 4.2,
-    "parkingNote": "Hầm TTTM The Loop IPH, nhiều chỗ, an ninh tòa nhà rất tốt"
+    "parkingNote": "Hầm TTTM The Loop IPH, nhiều chỗ, an ninh tòa nhà rất tốt",
+    "googlePlaceId": "ChIJxe64UrVUNDERy-ZlrdwwtJo"
   },
   {
-    "id": "hub-39",
+    "id": "hub-vn-39",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Cầu Giấy",
     "name": "Starbucks Vincom Trần Duy Hưng",
@@ -341,10 +506,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.006681,
     "longitude": 105.795669,
     "rating": 4.4,
-    "parkingNote": "Hầm gửi xe TTTM Vincom Trần Duy Hưng, bảo vệ & camera TTTM"
+    "parkingNote": "Hầm gửi xe TTTM Vincom Trần Duy Hưng, bảo vệ & camera TTTM",
+    "googlePlaceId": "ChIJmbS8fRStNTERdbrXKwv39FY"
   },
   {
-    "id": "hub-40",
+    "id": "hub-vn-40",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Cầu Giấy",
     "name": "Starbucks Keangnam",
@@ -352,10 +519,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.017324,
     "longitude": 105.784054,
     "rating": 4.2,
-    "parkingNote": "2 tầng hầm B1-B2 Keangnam Landmark 72, bảo vệ nghiêm ngặt"
+    "parkingNote": "2 tầng hầm B1-B2 Keangnam Landmark 72, bảo vệ nghiêm ngặt",
+    "googlePlaceId": "ChIJXzdZyayrNTERxpwsETmIoZA"
   },
   {
-    "id": "hub-41",
+    "id": "hub-vn-41",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Cầu Giấy",
     "name": "Highlands Coffee PVI Tower",
@@ -363,10 +532,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.02408,
     "longitude": 105.789022,
     "rating": 3.6,
-    "parkingNote": "Khuôn viên tòa văn phòng PVI Tower, bãi đỗ xe miễn phí rộng"
+    "parkingNote": "Khuôn viên tòa văn phòng PVI Tower, bãi đỗ xe miễn phí rộng",
+    "googlePlaceId": "ChIJYwYxGEyrNTERya5qv3fpdmE"
   },
   {
-    "id": "hub-42",
+    "id": "hub-vn-42",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Tây Hồ",
     "name": "Bonjour Cafe",
@@ -374,10 +545,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.044112,
     "longitude": 105.820774,
     "rating": 4.5,
-    "parkingNote": "Bãi đỗ xe miễn phí nhiều chỗ, chỗ để xe máy rất tốt"
+    "parkingNote": "Bãi đỗ xe miễn phí nhiều chỗ, chỗ để xe máy rất tốt",
+    "googlePlaceId": "ChIJYYIzpdyrNTERs7ZW8A1c6Bw"
   },
   {
-    "id": "hub-43",
+    "id": "hub-vn-43",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Tây Hồ",
     "name": "Starbucks (Lotte West Lake)",
@@ -385,10 +558,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.075951,
     "longitude": 105.812662,
     "rating": 4,
-    "parkingNote": "Hầm TTTM Lotte Mall West Lake, bảo vệ TTTM chuyên nghiệp"
+    "parkingNote": "Hầm TTTM Lotte Mall West Lake, bảo vệ TTTM chuyên nghiệp",
+    "googlePlaceId": "ChIJHQ0-YTirNTER0Rp14dWGS7c"
   },
   {
-    "id": "hub-44",
+    "id": "hub-vn-44",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Tây Hồ",
     "name": "Highlands Coffee Lotte Tay Ho Ha Noi",
@@ -396,10 +571,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.075951,
     "longitude": 105.812662,
     "rating": 4.5,
-    "parkingNote": "Nhà xe có mái che/hầm TTTM Lotte Mall West Lake, an ninh cao"
+    "parkingNote": "Nhà xe có mái che/hầm TTTM Lotte Mall West Lake, an ninh cao",
+    "googlePlaceId": "ChIJ0RdFvu2rNTERK85jlrkvBFQ"
   },
   {
-    "id": "hub-45",
+    "id": "hub-vn-45",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hai Bà Trưng",
     "name": "Highland Coffee Vincom Ba Trieu",
@@ -407,10 +584,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.011293,
     "longitude": 105.849586,
     "rating": 4,
-    "parkingNote": "Hầm TTTM Vincom Center Bà Triệu, có bảo vệ trực"
+    "parkingNote": "Hầm TTTM Vincom Center Bà Triệu, có bảo vệ trực",
+    "googlePlaceId": "ChIJ5X4As0WrNTERfloMIVwmSg4"
   },
   {
-    "id": "hub-46",
+    "id": "hub-vn-46",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hai Bà Trưng",
     "name": "Starbucks Vinmec Times City",
@@ -418,10 +597,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 20.994821,
     "longitude": 105.868311,
     "rating": 4.1,
-    "parkingNote": "Quần thể KĐT Times City, an ninh nội khu Vinhomes nghiêm ngặt"
+    "parkingNote": "Quần thể KĐT Times City, an ninh nội khu Vinhomes nghiêm ngặt",
+    "googlePlaceId": "ChIJWRW4DA6tNTER130hHaGviDE"
   },
   {
-    "id": "hub-47",
+    "id": "hub-vn-47",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Hai Bà Trưng",
     "name": "Highlands Coffee T5 Times City",
@@ -429,10 +610,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 20.994821,
     "longitude": 105.868311,
     "rating": 4.2,
-    "parkingNote": "Không gian rộng trong KĐT Times City, bảo vệ nội khu"
+    "parkingNote": "Không gian rộng trong KĐT Times City, bảo vệ nội khu",
+    "googlePlaceId": "ChIJr4yKZcGtNTERQzU7ckY0UiE"
   },
   {
-    "id": "hub-48",
+    "id": "hub-vn-48",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Thanh Xuân",
     "name": "Starbucks Royal City",
@@ -440,10 +623,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.003249,
     "longitude": 105.81643,
     "rating": 4.2,
-    "parkingNote": "Hầm KĐT/TTTM Royal City, quảng trường có bảo vệ"
+    "parkingNote": "Hầm KĐT/TTTM Royal City, quảng trường có bảo vệ",
+    "googlePlaceId": "ChIJh4VDONetNTERLeEKO2Vulds"
   },
   {
-    "id": "hub-49",
+    "id": "hub-vn-49",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Thanh Xuân",
     "name": "Phê La - Lê Văn Thiêm",
@@ -451,10 +636,12 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 21.000908,
     "longitude": 105.803608,
     "rating": 3.7,
-    "parkingNote": "Khối đế chung cư Stellar Garden, bãi đỗ xe miễn phí rộng"
+    "parkingNote": "Khối đế chung cư Stellar Garden, bãi đỗ xe miễn phí rộng",
+    "googlePlaceId": "ChIJ7T6CxVWtNTERMJh_StKsEWM"
   },
   {
-    "id": "hub-50",
+    "id": "hub-vn-50",
+    "countryCode": "VN",
     "city": "Hà Nội",
     "district": "Thanh Xuân",
     "name": "Highlands Coffee Imperia Garden",
@@ -462,6 +649,267 @@ export const VERIFIED_SAFE_HUBS: SafeExchangeHub[] = [
     "latitude": 20.997887,
     "longitude": 105.802918,
     "rating": 4.2,
-    "parkingNote": "Khuôn viên chung cư Imperia Garden, bãi xe miễn phí & bảo vệ nội khu"
+    "parkingNote": "Khuôn viên chung cư Imperia Garden, bãi xe miễn phí & bảo vệ nội khu",
+    "googlePlaceId": "ChIJxU1Yb1itNTER0vBAZQBVWgE"
+  },
+  {
+    "id": "hub-us-1",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Meatpacking District / Chelsea",
+    "name": "Starbucks Reserve Roastery New York",
+    "address": "61 9th Ave, New York, NY 10011, USA",
+    "latitude": 40.741594,
+    "longitude": -74.005155,
+    "rating": 4.4,
+    "parkingNote": "Không gian flagship nhiều tầng, sáng rộng, đông khách; bãi xe trả phí gần Chelsea Market, ga 14th St–8th Ave.",
+    "googlePlaceId": "ChIJIQDZbb9ZwokRNRez4RviXGQ"
+  },
+  {
+    "id": "hub-us-2",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Midtown South / Herald Square",
+    "name": "Starbucks Reserve - Empire State Building",
+    "address": "Empire State Building, 350 5th Ave, New York, NY 10118, USA",
+    "latitude": 40.748244,
+    "longitude": -73.985107,
+    "rating": 4,
+    "parkingNote": "Trong tòa nhà Empire State có bảo vệ trực 24/7, mở 5:30–22:00; gần ga Herald Sq & Penn Station.",
+    "googlePlaceId": "ChIJH8lOG5RZwokRudLoONro88Q"
+  },
+  {
+    "id": "hub-us-3",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Midtown / Bryant Park",
+    "name": "Blue Bottle Coffee (Bryant Park)",
+    "address": "54 W 40th St, New York, NY 10018, USA",
+    "latitude": 40.75306,
+    "longitude": -73.984123,
+    "rating": 4.3,
+    "parkingNote": "Đối diện Bryant Park (có bảo vệ công viên & đông người), cách POP MART Times Square ~0.5 dặm.",
+    "googlePlaceId": "ChIJi_eyi6pZwokRFvY-ucXUXEk"
+  },
+  {
+    "id": "hub-us-4",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Midtown / Rockefeller Center",
+    "name": "Blue Bottle Coffee (Rockefeller Center)",
+    "address": "1 Rockefeller Plaza, New York, NY 10020, USA",
+    "latitude": 40.758209,
+    "longitude": -73.978689,
+    "rating": 4.4,
+    "parkingNote": "Trong tổ hợp Rockefeller Center có an ninh & CCTV 24/7; sát trục flagship POP MART 680 Fifth Ave.",
+    "googlePlaceId": "ChIJh8do2v5YwokRYPmXuTCIx-A"
+  },
+  {
+    "id": "hub-us-5",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Hudson Yards / West Side",
+    "name": "Blue Bottle Coffee (Hudson Yards)",
+    "address": "20 Hudson Yards #228, New York, NY 10018, USA",
+    "latitude": 40.75338,
+    "longitude": -74.001065,
+    "rating": 4.1,
+    "parkingNote": "Tầng 2 TTTM The Shops at Hudson Yards, bảo vệ & CCTV toàn khu, có hầm gửi xe trả phí & ga tàu 7.",
+    "googlePlaceId": "ChIJgx_-JDZZwokRTAPqxJVrBh8"
+  },
+  {
+    "id": "hub-us-6",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Financial District / WTC",
+    "name": "Blue Bottle Coffee (World Trade Center)",
+    "address": "150 Greenwich St, New York, NY 10007, USA",
+    "latitude": 40.71066,
+    "longitude": -74.012151,
+    "rating": 4.3,
+    "parkingNote": "Trong Four World Trade Center, an ninh Port Authority/NYPD chặt; ngay cạnh POP MART Westfield WTC (185 Greenwich).",
+    "googlePlaceId": "ChIJpf6R9hlawokRxWh0XAKtTsI"
+  },
+  {
+    "id": "hub-us-7",
+    "countryCode": "US",
+    "city": "New York",
+    "district": "Upper East Side / Madison Ave",
+    "name": "Ralph's Coffee (Madison Ave)",
+    "address": "888 Madison Ave, New York, NY 10021, USA",
+    "latitude": 40.771659,
+    "longitude": -73.965766,
+    "rating": 4.2,
+    "parkingNote": "Gắn liền flagship Ralph Lauren có bảo vệ đồng phục, không gian sáng đẹp, gần ga 72nd St & 77th St.",
+    "googlePlaceId": "ChIJLx2u_exZwokRRATuJZ5qHJQ"
+  },
+  {
+    "id": "hub-us-8",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Arts District / Downtown LA",
+    "name": "Blue Bottle Coffee (Arts District)",
+    "address": "582 Mateo St, Los Angeles, CA 90013, USA",
+    "latitude": 34.039089,
+    "longitude": -118.232548,
+    "rating": 4.4,
+    "parkingNote": "Không gian rộng thoáng, sáng sủa tại trục Arts District đông khách ban ngày; có bãi đỗ xe đường phố & bãi trả phí.",
+    "googlePlaceId": "ChIJg7xPJCPGwoAReA9jUBE23DA"
+  },
+  {
+    "id": "hub-us-9",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Venice / Abbot Kinney",
+    "name": "Blue Bottle Coffee (Abbot Kinney)",
+    "address": "1103 Abbot Kinney Blvd, Venice, CA 90291, USA",
+    "latitude": 33.991905,
+    "longitude": -118.470364,
+    "rating": 4.5,
+    "parkingNote": "Quán sáng đẹp trên đại lộ Abbot Kinney đông người qua lại; có chỗ đậu xe miễn phí & trả phí lân cận.",
+    "googlePlaceId": "ChIJXfKYase6woARbNQqMj1IaW4"
+  },
+  {
+    "id": "hub-us-10",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Century City",
+    "name": "Blue Bottle Coffee (Westfield Century City)",
+    "address": "10250 Santa Monica Blvd #1765, Los Angeles, CA 90067, USA",
+    "latitude": 34.058659,
+    "longitude": -118.419031,
+    "rating": 4.3,
+    "parkingNote": "Trong TTTM Westfield Century City, bảo vệ tuần tra 24/7, hầm đỗ xe lớn; chung khuôn viên POP MART Century City.",
+    "googlePlaceId": "ChIJQ_kheoy7woARo3jjflGLgxM"
+  },
+  {
+    "id": "hub-us-11",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Fairfax / Beverly Grove",
+    "name": "Starbucks (The Original Farmers Market)",
+    "address": "Farmers Market, 6333 W 3rd St, Los Angeles, CA 90036, USA",
+    "latitude": 34.072012,
+    "longitude": -118.36037,
+    "rating": 4.1,
+    "parkingNote": "Trong khuôn viên Farmers Market sát The Grove, bảo vệ tuần tra & CCTV dày đặc, có bãi đỗ xe rộng rãi.",
+    "googlePlaceId": "ChIJmeuOVTC5woAR53GAAvrTOX4"
+  },
+  {
+    "id": "hub-us-12",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Arts District / Downtown LA",
+    "name": "Urth Caffe (Arts District)",
+    "address": "459 S Hewitt St, Los Angeles, CA 90013, USA",
+    "latitude": 34.041989,
+    "longitude": -118.235461,
+    "rating": 4.5,
+    "parkingNote": "Quán lớn rất đông khách, mở muộn tới 22:00–23:00; có bãi đỗ xe trả phí & chỗ đỗ miễn phí xung quanh.",
+    "googlePlaceId": "ChIJF1qcgTvGwoARn7ujAJGHC1Y"
+  },
+  {
+    "id": "hub-us-13",
+    "countryCode": "US",
+    "city": "Los Angeles",
+    "district": "Beverly Hills",
+    "name": "Urth Caffe Beverly Hills",
+    "address": "267 S Beverly Dr, Beverly Hills, CA 90212, USA",
+    "latitude": 34.062669,
+    "longitude": -118.3994,
+    "rating": 4.4,
+    "parkingNote": "Khu trung tâm Beverly Hills an ninh cao, quán sáng rộng mở tới 22:00–23:00; có bãi gửi xe trả phí kế bên.",
+    "googlePlaceId": "ChIJX8auh_u7woAReoxFMFR4cCc"
+  },
+  {
+    "id": "hub-uk-14",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Seven Dials / Covent Garden",
+    "name": "WatchHouse Seven Dials",
+    "address": "7 Upper St Martin's Ln, London WC2H 9DL, UK",
+    "latitude": 51.512868,
+    "longitude": -0.127371,
+    "rating": 4.5,
+    "parkingNote": "Cafe 2 tầng sáng đẹp, nhân viên đông; đi bộ 3–5 phút tới POP MART 69-71 Charing Cross Rd (Soho) & ga Leicester Sq.",
+    "googlePlaceId": "ChIJb68ZQ8kFdkgRvHeqbRx3OI4"
+  },
+  {
+    "id": "hub-uk-15",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Covent Garden / Seven Dials",
+    "name": "Monmouth Coffee Company",
+    "address": "27 Monmouth St, London WC2H 9EU, UK",
+    "latitude": 51.514389,
+    "longitude": -0.126804,
+    "rating": 4.5,
+    "parkingNote": "Điểm cafe nổi tiếng rất đông khách (nghỉ Chủ Nhật); cách POP MART Charing Cross Rd & ga Covent Garden vài phút đi bộ.",
+    "googlePlaceId": "ChIJa1ukL80EdkgRhI1r9wFYz4g"
+  },
+  {
+    "id": "hub-uk-16",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Oxford Street / St Giles",
+    "name": "Blank Street Coffee (New Oxford St)",
+    "address": "110 New Oxford St, London WC1A 1HD, UK",
+    "latitude": 51.516634,
+    "longitude": -0.129886,
+    "rating": 4.7,
+    "parkingNote": "Mặt tiền sáng, mở muộn tới 21:00–22:00; sát ga Tottenham Court Road và gần flagship POP MART 149-151 Oxford St.",
+    "googlePlaceId": "ChIJT4XdeeUbdkgRnL_Po3Gi-Og"
+  },
+  {
+    "id": "hub-uk-17",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Mayfair / New Bond Street",
+    "name": "Ralph's Coffee (New Bond Street)",
+    "address": "1 New Bond St, London W1S 3RL, UK",
+    "latitude": 51.509774,
+    "longitude": -0.141418,
+    "rating": 4.1,
+    "parkingNote": "Trong flagship Ralph Lauren có bảo vệ cao cấp, gần ga Bond Street & khu mua sắm Oxford Street / Regent Street.",
+    "googlePlaceId": "ChIJ9-Ip100FdkgRyMbT4xyyqAs"
+  },
+  {
+    "id": "hub-uk-18",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Soho (Golden Square)",
+    "name": "Kiss the Hippo Coffee Soho",
+    "address": "30 Golden Square, London W1F 9LD, UK",
+    "latitude": 51.511716,
+    "longitude": -0.1379,
+    "rating": 4.6,
+    "parkingNote": "Cafe tối giản sáng sủa nhìn ra quảng trường Golden Square; đi bộ ngắn tới Shaftesbury Ave, Regent St & Oxford Circus.",
+    "googlePlaceId": "ChIJNaE_4TAFdkgR3sm3ondG6U4"
+  },
+  {
+    "id": "hub-uk-19",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "White City / Shepherd's Bush",
+    "name": "Starbucks Coffee (Westfield London)",
+    "address": "1 Ariel Way, London W12 7GE, UK",
+    "latitude": 51.507179,
+    "longitude": -0.224593,
+    "rating": 4,
+    "parkingNote": "Trong TTTM Westfield London (bảo vệ & CCTV 24/7, bãi đỗ xe lớn), chung mall với cửa hàng POP MART Westfield London.",
+    "googlePlaceId": "ChIJH1jmO34PdkgRnLzJm4t8imU"
+  },
+  {
+    "id": "hub-uk-20",
+    "countryCode": "UK",
+    "city": "London",
+    "district": "Stratford",
+    "name": "Starbucks Coffee (Westfield Stratford City)",
+    "address": "Montfichet Rd, London E20 1EJ, UK",
+    "latitude": 51.543839,
+    "longitude": -0.007742,
+    "rating": 4,
+    "parkingNote": "Trong TTTM Westfield Stratford City (an ninh mall & hầm xe rất rộng), sát ga Stratford & POP MART Westfield Stratford.",
+    "googlePlaceId": "ChIJN37aBWIddkgRT3EEhvCCyPI"
   }
 ];

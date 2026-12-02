@@ -1,27 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowUpRight, Clock, ShieldCheck, Sparkles, Zap } from 'lucide-react';
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Clock,
+  Lock,
+  ShieldCheck,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
 import { useTasteEffect } from '../hooks/useTasteKit';
-import type { DropCatalogItem, TabId } from '../types/vioris';
-import { triggerLightTap } from '../utils/haptics';
+import type { QueuedSlotEntry, TabId } from '../types/vioris';
+import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
 
 interface SmartQueueTabProps {
   onNavigateTab: (tab: TabId) => void;
-  activeQueuedItem?: DropCatalogItem | null;
+  queuedSlots: QueuedSlotEntry[];
+  activeSlotSkuId: string;
+  walletCredits: number;
+  onSelectSlot: (skuId: string) => void;
+  onSimulateCartCapture: (skuId: string) => void;
+  onCompleteCapturedCart: (skuId: string, creditCost: number) => boolean;
 }
 
 const TOTAL_QUEUE_SLOTS = 10;
-const CURRENT_RANK = 2;
 const INITIAL_CYCLE_SECONDS = 12 * 60;
 const QUEUE_STEPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+const CART_CAPTURE_CREDIT_FEE = 20;
 
 export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
   onNavigateTab,
-  activeQueuedItem,
+  queuedSlots,
+  activeSlotSkuId,
+  walletCredits,
+  onSelectSlot,
+  onSimulateCartCapture,
+  onCompleteCapturedCart,
 }) => {
   const { t, i18n } = useTranslation();
   const rankCardRef = useRef<HTMLElement | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(INITIAL_CYCLE_SECONDS);
+  const [paidSkuIds, setPaidSkuIds] = useState<string[]>([]);
 
   useTasteEffect(rankCardRef, 'edge-glow', {
     seed: 102,
@@ -47,6 +66,10 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
+  const activeSlot =
+    queuedSlots.find((s) => s.skuId === activeSlotSkuId) ?? queuedSlots[0];
+  const currentRank = activeSlot?.rank ?? 2;
+
   const minutesRemaining = Math.max(1, Math.ceil(secondsLeft / 60));
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
@@ -54,16 +77,19 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
     ((INITIAL_CYCLE_SECONDS - secondsLeft) / INITIAL_CYCLE_SECONDS) * 100
   );
   const readinessPct = Math.round(
-    ((TOTAL_QUEUE_SLOTS - CURRENT_RANK + 1) / TOTAL_QUEUE_SLOTS) * 100
+    ((TOTAL_QUEUE_SLOTS - currentRank + 1) / TOTAL_QUEUE_SLOTS) * 100
   );
 
-  const itemLabel = activeQueuedItem
-    ? (i18n.language === 'vi' ? activeQueuedItem.nameVi : activeQueuedItem.nameEn).slice(0, 28)
+  const isVi = i18n.language === 'vi';
+  const itemLabel = activeSlot
+    ? (isVi ? activeSlot.nameVi : activeSlot.nameEn).slice(0, 26)
     : 'Labubu Chestnut Cocoa';
+  const skuLabel = activeSlot?.skuCode || 'PM-675-MAC-SEC';
+  const totalStakedCredits = queuedSlots.reduce((acc, s) => acc + s.stakedCredits, 0);
 
   return (
-    <div className="vioris-tab-view animate-panel-enter no-scrollbar flex h-full flex-col justify-between gap-3 overflow-y-auto bg-[#09090B] px-3.5 py-3">
-      {/* 1. RANK #2 + PROGRESS 1..10 */}
+    <div className="vioris-tab-view animate-panel-enter no-scrollbar h-full space-y-3 overflow-y-auto bg-[#09090B] px-3.5 pb-4 pt-3">
+      {/* 1. RANK + REAL SKU BADGE + PROGRESS 1..10 */}
       <article
         ref={rankCardRef}
         aria-label={t('queue.rankHeadlinePost')}
@@ -79,33 +105,35 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
             <div className="min-w-0">
               <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#F59E0B]">
                 <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#10B981]" />
-                <span className="truncate">{t('queue.badge', { item: itemLabel })}</span>
+                <span className="truncate">
+                  {t('queue.badge', { sku: skuLabel, item: itemLabel })}
+                </span>
               </div>
 
               <h2 className="mt-2.5 font-display text-[19px] font-bold leading-snug tracking-[-0.025em] text-[#F4F4F5]">
                 {t('queue.rankHeadlinePre')}{' '}
                 <span className="text-[#F59E0B]">
-                  {t('queue.rankValue', { rank: CURRENT_RANK })}
+                  {t('queue.rankValue', { rank: currentRank })}
                 </span>{' '}
                 {t('queue.rankHeadlinePost')}
               </h2>
 
-              <p className="mt-1 font-sans text-[12.5px] text-zinc-400">
+              <p className="mt-1 font-sans text-[12px] text-zinc-400">
                 {t('queue.rankDesc')}
               </p>
             </div>
 
-            <div className="relative flex h-[74px] w-[74px] shrink-0 flex-col items-center justify-center rounded-[16px] border border-[#F59E0B]/55 bg-[#09090B] shadow-[0_0_26px_rgba(245,158,11,0.28),inset_0_0_18px_rgba(245,158,11,0.14)]">
+            <div className="relative flex h-[72px] w-[72px] shrink-0 flex-col items-center justify-center rounded-[16px] border border-[#F59E0B]/55 bg-[#09090B] shadow-[0_0_26px_rgba(245,158,11,0.28),inset_0_0_18px_rgba(245,158,11,0.14)]">
               <span className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-zinc-400">
                 {t('queue.rankBoxLabel')}
               </span>
-              <span className="tnum font-display text-[32px] font-extrabold leading-none tracking-[-0.04em] text-[#F59E0B] drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]">
-                #{CURRENT_RANK}
+              <span className="tnum font-display text-[30px] font-extrabold leading-none tracking-[-0.04em] text-[#F59E0B] drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]">
+                #{currentRank}
               </span>
             </div>
           </div>
 
-          <div className="mt-4 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
+          <div className="mt-3.5 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
             <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10.5px]">
               <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[#10B981]">
                 <Zap className="h-3 w-3 fill-[#10B981]" />
@@ -130,9 +158,9 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
 
             <div className="v-grid-10 gap-1">
               {QUEUE_STEPS.map((step) => {
-                const isYou = step === CURRENT_RANK;
+                const isYou = step === currentRank;
                 const isNextCheckout = step === 1;
-                const isPassed = step > CURRENT_RANK;
+                const isPassed = step > currentRank;
 
                 return (
                   <div
@@ -171,7 +199,125 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
         </div>
       </article>
 
-      {/* 2. GLOWING GOLDEN SHIELD INSURANCE (100% CREDITS REFUND) */}
+      {/* 2. TRACKED AUTO-SLOT SKU LIST (Checkout locked until real cart captured) */}
+      <article
+        aria-label={t('queue.trackedListTitle', { count: queuedSlots.length })}
+        className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
+      >
+        <div className="border-b border-zinc-800 px-4 py-2.5">
+          <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[#F59E0B]">
+            {t('queue.trackedListTitle', { count: queuedSlots.length })}
+          </h3>
+        </div>
+
+        <div className="divide-y divide-zinc-800/80">
+          {queuedSlots.map((slot) => {
+            const isSelected = slot.skuId === (activeSlot?.skuId ?? '');
+            const isCaptured = slot.status === 'CART_CAPTURED';
+            const isPaid = paidSkuIds.includes(slot.skuId);
+            const title = isVi ? slot.nameVi : slot.nameEn;
+
+            return (
+              <div
+                key={slot.skuId}
+                className={`space-y-2.5 p-3.5 transition ${
+                  isSelected ? 'bg-[#151519]' : 'bg-[#111114]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    void triggerLightTap();
+                    onSelectSlot(slot.skuId);
+                  }}
+                  className="flex w-full items-center justify-between gap-2.5 text-left"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <img
+                      src={slot.imageUrl}
+                      alt={title}
+                      className="h-11 w-11 shrink-0 rounded-[9px] border border-zinc-800 object-cover"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="shrink-0 whitespace-nowrap rounded-[5px] border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#F59E0B]">
+                          {slot.skuCode}
+                        </span>
+                        <span className="tnum truncate font-mono text-[10px] text-zinc-400">
+                          #{slot.rank} · {t('feed.stockRemaining', { count: slot.stockLabel })}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate font-display text-[13px] font-semibold text-[#F4F4F5]">
+                        {title}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[9.5px] font-bold ${
+                      isCaptured
+                        ? 'border border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
+                        : 'border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B]'
+                    }`}
+                  >
+                    {isCaptured
+                      ? t('queue.slotStatusCaptured')
+                      : t('queue.slotStatusTracking')}
+                  </span>
+                </button>
+
+                {/* Payment / Cart Gate */}
+                {isPaid ? (
+                  <div className="flex items-center gap-2 rounded-[10px] border border-[#10B981]/45 bg-[#10B981]/15 px-3 py-2 font-mono text-[11px] font-semibold text-[#10B981]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{t('queue.cartPaidBadge')}</span>
+                  </div>
+                ) : isCaptured ? (
+                  <button
+                    type="button"
+                    disabled={walletCredits < CART_CAPTURE_CREDIT_FEE}
+                    onClick={async () => {
+                      await triggerCheckoutImpact();
+                      const ok = onCompleteCapturedCart(
+                        slot.skuId,
+                        CART_CAPTURE_CREDIT_FEE
+                      );
+                      if (ok) {
+                        setPaidSkuIds((p) => [...p, slot.skuId]);
+                      }
+                    }}
+                    className="btn flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#34D399] bg-[#10B981] font-display text-[12px] font-bold text-[#09090B]"
+                  >
+                    <Zap className="h-3.5 w-3.5 fill-[#09090B]" />
+                    <span>
+                      {t('queue.payWithCreditsBtn', { cost: CART_CAPTURE_CREDIT_FEE })}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-zinc-800 bg-[#09090B] px-2.5 py-2">
+                    <span className="flex min-w-0 items-center gap-1.5 font-sans text-[11px] text-zinc-400">
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                      <span className="truncate">{t('queue.checkoutLockedNote')}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void triggerCheckoutImpact();
+                        onSimulateCartCapture(slot.skuId);
+                      }}
+                      className="shrink-0 rounded-[7px] border border-zinc-700 bg-[#18181C] px-2 py-1 font-mono text-[10px] font-semibold text-[#10B981] hover:border-[#10B981]"
+                    >
+                      {t('queue.simulateCaptureBtn')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </article>
+
+      {/* 3. GLOWING GOLDEN SHIELD INSURANCE (100% CREDITS REFUND) */}
       <article
         aria-label={t('queue.insuranceTitle')}
         className="card vioris-card-compact m-nolift relative overflow-hidden rounded-[20px] border border-[#F59E0B]/45 bg-[#111114]"
@@ -264,13 +410,13 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
         <div className="flex items-center justify-between border-t border-zinc-800/90 bg-[#0D0D10] px-4 py-2 font-mono text-[11px]">
           <span className="flex items-center gap-1.5 text-zinc-400">
             <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
-            <span>{t('queue.protectedCredits', { credits: 50 })}</span>
+            <span>{t('queue.protectedCredits', { credits: totalStakedCredits })}</span>
           </span>
           <span className="font-semibold text-[#10B981]">{t('queue.zeroRisk')}</span>
         </div>
       </article>
 
-      {/* 3. CYCLE TIMER */}
+      {/* 4. CYCLE TIMER */}
       <article
         aria-label={t('queue.cycleEyebrow')}
         className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"

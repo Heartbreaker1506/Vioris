@@ -12,6 +12,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1372-HAS-SEC",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "StockX",
+    "platformCountry": "US",
     "retailPriceVnd": 419000,
     "resalePriceVnd": 2754500,
     "profitVnd": 2335500,
@@ -19,7 +20,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 2
+    "stockLabel": 2,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-3",
@@ -31,6 +33,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-675-MAC-SEC",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "StockX",
+    "platformCountry": "US",
     "retailPriceVnd": 418000,
     "resalePriceVnd": 2300000,
     "profitVnd": 1882000,
@@ -38,7 +41,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 2
+    "stockLabel": 2,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-9",
@@ -47,9 +51,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "THE MONSTERS Big into Energy Series - ID (Secret V3, 1/72)",
     "nameEn": "THE MONSTERS Big into Energy Series - ID (Secret V3, 1/72)",
-    "skuCode": "PM-LAB-09",
+    "skuCode": "PM-LABU-09",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "StockX",
+    "platformCountry": "VN",
     "retailPriceVnd": 419000,
     "resalePriceVnd": 2000000,
     "profitVnd": 1581000,
@@ -57,7 +62,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 2
+    "stockLabel": 2,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-21",
@@ -69,6 +75,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1681-CA-SEC",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "StockX",
+    "platformCountry": "US",
     "retailPriceVnd": 550000,
     "resalePriceVnd": 2600000,
     "profitVnd": 2050000,
@@ -76,7 +83,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 2
+    "stockLabel": 2,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-16",
@@ -88,6 +96,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "FIG-POPM-POPLANDEX0004",
     "retailPlatform": "SNKRDUNK",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 700000,
     "resalePriceVnd": 2064500,
     "profitVnd": 1364500,
@@ -95,7 +104,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-48",
@@ -107,6 +117,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-FANZONE",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Áo Trắng",
+    "platformCountry": "VN",
     "retailPriceVnd": 2500000,
     "resalePriceVnd": 5000000,
     "profitVnd": 2500000,
@@ -114,7 +125,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 2
+    "stockLabel": 2,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-17",
@@ -126,6 +138,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1584-WOF",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "StockX",
+    "platformCountry": "US",
     "retailPriceVnd": 769000,
     "resalePriceVnd": 1175000,
     "profitVnd": 406000,
@@ -133,7 +146,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 6
+    "stockLabel": 6,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-13",
@@ -142,9 +156,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "THE MONSTERS - I FOUND YOU Vinyl Face Doll (58cm / Zimomo Nâu)",
     "nameEn": "THE MONSTERS - I FOUND YOU Vinyl Face Doll (58cm Zimomo Brown)",
-    "skuCode": "PM-LAB-13",
+    "skuCode": "PM-LABU-13",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "StockX",
+    "platformCountry": "VN",
     "retailPriceVnd": 3790000,
     "resalePriceVnd": 5250000,
     "profitVnd": 1460000,
@@ -152,7 +167,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-7",
@@ -161,9 +177,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "THE MONSTERS Big into Energy Series - Vinyl Plush Pendant (Hộp lẻ / V3)",
     "nameEn": "THE MONSTERS Big into Energy Series - Vinyl Plush Pendant — Single Blind Box (V3)",
-    "skuCode": "PM-LAB-07",
+    "skuCode": "PM-LABU-07",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Toyzone",
+    "platformCountry": "VN",
     "retailPriceVnd": 419000,
     "resalePriceVnd": 562000,
     "profitVnd": 143000,
@@ -171,7 +188,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-50",
@@ -183,6 +201,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-CAT12",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Kênh 14",
+    "platformCountry": "VN",
     "retailPriceVnd": 2000000,
     "resalePriceVnd": 2500000,
     "profitVnd": 500000,
@@ -190,7 +209,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 6
+    "stockLabel": 6,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-14",
@@ -199,9 +219,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "THE MONSTERS - ANGEL IN CLOUDS Vinyl Face Doll (58cm / Zimomo Trắng)",
     "nameEn": "THE MONSTERS - ANGEL IN CLOUDS Vinyl Face Doll (58cm Zimomo White)",
-    "skuCode": "PM-LAB-14",
+    "skuCode": "PM-LABU-14",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Shopee VN",
+    "platformCountry": "VN",
     "retailPriceVnd": 4850000,
     "resalePriceVnd": 6020000,
     "profitVnd": 1170000,
@@ -209,7 +230,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 6
+    "stockLabel": 6,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-19",
@@ -221,6 +243,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1681-CA-S",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Daisy Mart",
+    "platformCountry": "US",
     "retailPriceVnd": 550000,
     "resalePriceVnd": 670000,
     "profitVnd": 120000,
@@ -228,7 +251,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-38",
@@ -237,9 +261,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA L'impressionnisme Series Plush Doll (2025)",
     "nameEn": "SKULLPANDA L'impressionnisme Series Plush Doll (2025)",
-    "skuCode": "PM-SKU-38",
+    "skuCode": "PM-SKUL-38",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Shopee VN",
+    "platformCountry": "VN",
     "retailPriceVnd": 490000,
     "resalePriceVnd": 587000,
     "profitVnd": 97000,
@@ -247,7 +272,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 6
+    "stockLabel": 6,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-37",
@@ -256,9 +282,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA Winter Symphony Series Plush",
     "nameEn": "SKULLPANDA Winter Symphony Series Plush",
-    "skuCode": "PM-SKU-37",
+    "skuCode": "PM-SKUL-37",
     "retailPlatform": "Mykingdom",
     "resaleSource": "Pop Mart Official",
+    "platformCountry": "US",
     "retailPriceVnd": 490000,
     "resalePriceVnd": 585000,
     "profitVnd": 95000,
@@ -266,7 +293,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-1",
@@ -278,6 +306,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-675-MAC-S",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 418000,
     "resalePriceVnd": 484000,
     "profitVnd": 66000,
@@ -285,7 +314,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "LIVE_DROP",
     "countdownSec": 0,
-    "stockLabel": 3
+    "stockLabel": 3,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-23",
@@ -297,14 +327,16 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1312-SC",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee Mall",
+    "platformCountry": "US",
     "retailPriceVnd": 300000,
     "resalePriceVnd": 465000,
     "profitVnd": 165000,
     "roiPct": 55,
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4891,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-26",
@@ -316,6 +348,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-CITW-2021",
     "retailPlatform": "Lazada VN",
     "resaleSource": "Clear Box Toys",
+    "platformCountry": "VN",
     "retailPriceVnd": 280000,
     "resalePriceVnd": 425000,
     "profitVnd": 145000,
@@ -323,7 +356,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 5482,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-22",
@@ -335,6 +369,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1079-PPG",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Toyzone",
+    "platformCountry": "US",
     "retailPriceVnd": 380000,
     "resalePriceVnd": 567500,
     "profitVnd": 187500,
@@ -342,7 +377,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4694,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-41",
@@ -351,9 +387,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA The Ink Plum Blossom Series Figures",
     "nameEn": "SKULLPANDA The Ink Plum Blossom Series Figures",
-    "skuCode": "PM-SKU-41",
+    "skuCode": "PM-SKUL-41",
     "retailPlatform": "Fahasa",
     "resaleSource": "Pop Mart CA",
+    "platformCountry": "US",
     "retailPriceVnd": 280000,
     "resalePriceVnd": 365000,
     "profitVnd": 85000,
@@ -361,7 +398,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3037,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-10",
@@ -373,6 +411,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1060-FIW-DOLL",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee Mall",
+    "platformCountry": "US",
     "retailPriceVnd": 1950000,
     "resalePriceVnd": 2500000,
     "profitVnd": 550000,
@@ -380,7 +419,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2330,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-43",
@@ -389,9 +429,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA The Mare Of Animals Series (Hóa Thú)",
     "nameEn": "SKULLPANDA The Mare Of Animals Series (The Mare of Animals)",
-    "skuCode": "PM-SKU-43",
+    "skuCode": "PM-SKUL-43",
     "retailPlatform": "Fahasa",
     "resaleSource": "Pop Mart Official",
+    "platformCountry": "US",
     "retailPriceVnd": 290000,
     "resalePriceVnd": 370000,
     "profitVnd": 80000,
@@ -399,7 +440,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3431,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-8",
@@ -408,9 +450,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "THE MONSTERS Big into Energy Series - Whole Set (6 hộp / V3)",
     "nameEn": "THE MONSTERS Big into Energy Series - Whole Set — Whole Set (6 Boxes, V3)",
-    "skuCode": "PM-LAB-08",
+    "skuCode": "PM-LABU-08",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Toyzone",
+    "platformCountry": "VN",
     "retailPriceVnd": 2514000,
     "resalePriceVnd": 3197000,
     "profitVnd": 683000,
@@ -418,7 +461,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-energy.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1936,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-15",
@@ -430,6 +474,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-578-TTC",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee Mall",
+    "platformCountry": "US",
     "retailPriceVnd": 1520000,
     "resalePriceVnd": 1860000,
     "profitVnd": 340000,
@@ -437,7 +482,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3315,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-24",
@@ -449,6 +495,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1122-SAD-FLW",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Blindbox.vn",
+    "platformCountry": "US",
     "retailPriceVnd": 280000,
     "resalePriceVnd": 340000,
     "profitVnd": 60000,
@@ -456,7 +503,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 5088,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-49",
@@ -468,6 +516,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-GA12",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Finhay Blog",
+    "platformCountry": "VN",
     "retailPriceVnd": 1500000,
     "resalePriceVnd": 1800000,
     "profitVnd": 300000,
@@ -475,7 +524,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4613,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-27",
@@ -484,9 +534,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "CRYBABY Monster Tears Series Figures",
     "nameEn": "CRYBABY Monster Tears Series Figures",
-    "skuCode": "PM-CRY-27",
+    "skuCode": "PM-CRYB-27",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Mykingdom",
+    "platformCountry": "US",
     "retailPriceVnd": 280000,
     "resalePriceVnd": 330000,
     "profitVnd": 50000,
@@ -494,7 +545,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 5679,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-11",
@@ -506,6 +558,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1061-FIW-PEND",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 769000,
     "resalePriceVnd": 897000,
     "profitVnd": 128000,
@@ -513,7 +566,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2527,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-40",
@@ -522,9 +576,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA The Warmth Series",
     "nameEn": "SKULLPANDA The Warmth Series",
-    "skuCode": "PM-SKU-40",
+    "skuCode": "PM-SKUL-40",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Fahasa",
+    "platformCountry": "VN",
     "retailPriceVnd": 290000,
     "resalePriceVnd": 340000,
     "profitVnd": 50000,
@@ -532,7 +587,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2840,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-18",
@@ -544,6 +600,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1981-COKE",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 769000,
     "resalePriceVnd": 883000,
     "profitVnd": 114000,
@@ -551,7 +608,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3906,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-46",
@@ -563,6 +621,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-SVIP",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Hoa Học Trò",
+    "platformCountry": "VN",
     "retailPriceVnd": 5000000,
     "resalePriceVnd": 5750000,
     "profitVnd": 750000,
@@ -570,7 +629,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4022,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-2",
@@ -582,6 +642,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-675-MAC-SET",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "StockX",
+    "platformCountry": "US",
     "retailPriceVnd": 2508000,
     "resalePriceVnd": 2850000,
     "profitVnd": 342000,
@@ -589,7 +650,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 754,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-33",
@@ -598,9 +660,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three 400% V1 (Big Plush Animal)",
     "nameEn": "Baby Three 400% V1 (Big Plush Animal)",
-    "skuCode": "PM-BAB-33",
+    "skuCode": "PM-BABY-33",
     "retailPlatform": "Toyzone",
     "resaleSource": "VietPress",
+    "platformCountry": "US",
     "retailPriceVnd": 879000,
     "resalePriceVnd": 1000000,
     "profitVnd": 121000,
@@ -608,7 +671,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1461,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-42",
@@ -617,9 +681,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "SKULLPANDA Image Of Reality Series Figures",
     "nameEn": "SKULLPANDA Image Of Reality Series Figures",
-    "skuCode": "PM-SKU-42",
+    "skuCode": "PM-SKUL-42",
     "retailPlatform": "Fahasa",
     "resaleSource": "JH Figure",
+    "platformCountry": "US",
     "retailPriceVnd": 290000,
     "resalePriceVnd": 330000,
     "profitVnd": 40000,
@@ -627,7 +692,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3234,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-12",
@@ -639,6 +705,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1371-FWM",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee Mall",
+    "platformCountry": "US",
     "retailPriceVnd": 1950000,
     "resalePriceVnd": 2200000,
     "profitVnd": 250000,
@@ -646,7 +713,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2724,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-25",
@@ -655,9 +723,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "CRYBABY Crying Parade Series Figures",
     "nameEn": "CRYBABY Crying Parade Series Figures",
-    "skuCode": "PM-CRY-25",
+    "skuCode": "PM-CRYB-25",
     "retailPlatform": "Pop Mart HK",
     "resaleSource": "Fahasa",
+    "platformCountry": "US",
     "retailPriceVnd": 280000,
     "resalePriceVnd": 315000,
     "profitVnd": 35000,
@@ -665,7 +734,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 5285,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-4",
@@ -677,6 +747,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1372-HAS-S",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 419000,
     "resalePriceVnd": 462500,
     "profitVnd": 43500,
@@ -684,7 +755,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1148,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-20",
@@ -696,6 +768,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1681-CA-SET",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 3300000,
     "resalePriceVnd": 3625000,
     "profitVnd": 325000,
@@ -703,7 +776,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4300,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-5",
@@ -715,6 +789,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1372-HAS-SET",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Shopee VN",
+    "platformCountry": "US",
     "retailPriceVnd": 2514000,
     "resalePriceVnd": 2750000,
     "profitVnd": 236000,
@@ -722,7 +797,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/labubu-macaron.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1345,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-35",
@@ -731,9 +807,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three Macaron Bunny (Thỏ Macaron)",
     "nameEn": "Baby Three Macaron Bunny (Macaron Bunny)",
-    "skuCode": "PM-BAB-35",
+    "skuCode": "PM-BABY-35",
     "retailPlatform": "Toyzone",
     "resaleSource": "Fahasa Blog",
+    "platformCountry": "US",
     "retailPriceVnd": 319000,
     "resalePriceVnd": 349000,
     "profitVnd": 30000,
@@ -741,7 +818,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1855,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-39",
@@ -753,6 +831,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "PM-1663-TMWYW",
     "retailPlatform": "Pop Mart Official",
     "resaleSource": "Lazada VN",
+    "platformCountry": "US",
     "retailPriceVnd": 290000,
     "resalePriceVnd": 314000,
     "profitVnd": 24000,
@@ -760,7 +839,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/skullpanda-figure.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2643,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-47",
@@ -772,6 +852,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-VIP",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Áo Trắng",
+    "platformCountry": "VN",
     "retailPriceVnd": 4000000,
     "resalePriceVnd": 4200000,
     "profitVnd": 200000,
@@ -779,7 +860,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 4219,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-28",
@@ -788,9 +870,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "CRYBABY Vacation Mode On Series - Vinyl Plush Pendant (10/2025)",
     "nameEn": "CRYBABY Vacation Mode On Series - Vinyl Plush Pendant (10/2025)",
-    "skuCode": "PM-CRY-28",
+    "skuCode": "PM-CRYB-28",
     "retailPlatform": "Pop Mart VN",
     "resaleSource": "Shopee Mall",
+    "platformCountry": "VN",
     "retailPriceVnd": 569000,
     "resalePriceVnd": 587000,
     "profitVnd": 18000,
@@ -798,7 +881,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/crybaby-plush.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 476,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-44",
@@ -810,6 +894,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-PRELG",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Báo 24h",
+    "platformCountry": "VN",
     "retailPriceVnd": 10000000,
     "resalePriceVnd": 10000000,
     "profitVnd": 0,
@@ -817,7 +902,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3628,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-31",
@@ -826,9 +912,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three V3 (Animal Party)",
     "nameEn": "Baby Three V3 (Animal Party)",
-    "skuCode": "PM-BAB-31",
+    "skuCode": "PM-BABY-31",
     "retailPlatform": "Toyzone",
     "resaleSource": "Toyzone",
+    "platformCountry": "US",
     "retailPriceVnd": 429000,
     "resalePriceVnd": 371500,
     "profitVnd": -57500,
@@ -836,7 +923,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1067,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-45",
@@ -848,6 +936,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "ATSH-SKYLG",
     "retailPlatform": "Ticketbox",
     "resaleSource": "Finhay Blog",
+    "platformCountry": "VN",
     "retailPriceVnd": 10000000,
     "resalePriceVnd": 8500000,
     "profitVnd": -1500000,
@@ -855,7 +944,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/concert-vip-ticket.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 3825,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-34",
@@ -864,9 +954,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three 400% V2 (Big Plush Animal - Cureplaneta)",
     "nameEn": "Baby Three 400% V2 (Big Plush Animal - Cureplaneta)",
-    "skuCode": "PM-BAB-34",
+    "skuCode": "PM-BABY-34",
     "retailPlatform": "Toyzone",
     "resaleSource": "Toyzone",
+    "platformCountry": "US",
     "retailPriceVnd": 849000,
     "resalePriceVnd": 610000,
     "profitVnd": -239000,
@@ -874,7 +965,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1658,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-36",
@@ -883,9 +975,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three Lily Rabbit Town (Thỏ Thị Trấn)",
     "nameEn": "Baby Three Lily Rabbit Town (Lily Rabbit Town)",
-    "skuCode": "PM-BAB-36",
+    "skuCode": "PM-BABY-36",
     "retailPlatform": "Toyzone",
     "resaleSource": "Toyzone",
+    "platformCountry": "US",
     "retailPriceVnd": 399000,
     "resalePriceVnd": 250000,
     "profitVnd": -149000,
@@ -893,7 +986,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 2052,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-30",
@@ -905,6 +999,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "BB3-V2-STD",
     "retailPlatform": "Shopee VN",
     "resaleSource": "Shopee VN",
+    "platformCountry": "VN",
     "retailPriceVnd": 300000,
     "resalePriceVnd": 175000,
     "profitVnd": -125000,
@@ -912,7 +1007,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 870,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-29",
@@ -924,6 +1020,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "skuCode": "BB3-V1-STD",
     "retailPlatform": "Fahasa Blog",
     "resaleSource": "Báo Tiền Phong",
+    "platformCountry": "US",
     "retailPriceVnd": 290000,
     "resalePriceVnd": 150000,
     "profitVnd": -140000,
@@ -931,7 +1028,8 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 673,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   },
   {
     "id": "sku-32",
@@ -940,9 +1038,10 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "category": "ART_TOYS",
     "nameVi": "Baby Three 12 Con Giáp (12 Chinese Zodiac)",
     "nameEn": "Baby Three 12 Con Giáp (12 Chinese Zodiac)",
-    "skuCode": "PM-BAB-32",
+    "skuCode": "PM-BABY-32",
     "retailPlatform": "Toyzone",
     "resaleSource": "Toyzone",
+    "platformCountry": "US",
     "retailPriceVnd": 379000,
     "resalePriceVnd": 197500,
     "profitVnd": -181500,
@@ -950,6 +1049,7 @@ export const CATALOG_50_SKUS: DropCatalogItem[] = [
     "imageUrl": "/images/baby-three.jpg",
     "status": "UPCOMING_DROP",
     "countdownSec": 1264,
-    "stockLabel": 0
+    "stockLabel": 0,
+    "capturedCartUrl": null
   }
 ];

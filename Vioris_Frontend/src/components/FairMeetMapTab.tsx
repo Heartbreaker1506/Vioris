@@ -16,10 +16,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import {
-  C2C_LISTINGS,
-  selectFairestHubForParticipants,
-} from '../data/c2cListings';
+import { buildRegionalMeetupContext } from '../data/c2cListings';
 import {
   DEFAULT_FRIENDS,
   PRESET_FAIR_MEET_CALCULATION,
@@ -28,6 +25,7 @@ import { resolveFairMeetRoutes } from '../services/viorisApi';
 import type {
   C2CListing,
   FairMeetCalculation,
+  FriendParticipant,
   GeoJsonLineString,
   RegionCode,
   SafeExchangeHub,
@@ -41,9 +39,15 @@ import {
 
 interface FairMeetMapTabProps {
   region: RegionCode;
+  hubs: SafeExchangeHub[];
+  listings: C2CListing[];
   walletCredits: number;
   requestedC2cIds: string[];
-  onRequestFairMeetEscrow: (listing: C2CListing) => boolean;
+  onRequestFairMeetEscrow: (
+    listing: C2CListing,
+    hub: SafeExchangeHub,
+    participants: FriendParticipant[]
+  ) => Promise<{ ok: boolean; fairMeet?: FairMeetCalculation }>;
 }
 
 const DARK_MATTER_GL_STYLE =
@@ -214,6 +218,8 @@ function createHubMarkerElement(cafeName: string, fairnessScore: number): HTMLEl
 
 export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   region,
+  hubs,
+  listings,
   walletCredits,
   requestedC2cIds,
   onRequestFairMeetEscrow,
@@ -227,10 +233,13 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   const isOrbitingRef = useRef<boolean>(false);
 
   const [subView, setSubView] = useState<'map' | 'c2c'>('map');
+  const [c2cRegionFilter, setC2cRegionFilter] = useState<'ALL' | RegionCode>('ALL');
+  const [activeFriends, setActiveFriends] = useState<FriendParticipant[]>(DEFAULT_FRIENDS);
   const [fairMeet, setFairMeet] = useState<FairMeetCalculation>(
     PRESET_FAIR_MEET_CALCULATION
   );
   const [isLoadingRoutes, setIsLoadingRoutes] = useState<boolean>(false);
+  const [isBookingId, setIsBookingId] = useState<string | null>(null);
   const [isOrbiting, setIsOrbiting] = useState<boolean>(false);
   const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null);
   const [fpsDisplay, setFpsDisplay] = useState<number>(60);
@@ -244,9 +253,13 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
     isOrbitingRef.current = isOrbiting;
   }, [isOrbiting]);
 
-  const loadRoutes = async (hubOverride?: SafeExchangeHub) => {
+  const loadRoutes = async (
+    hubOverride?: SafeExchangeHub,
+    friendsOverride?: FriendParticipant[]
+  ) => {
     setIsLoadingRoutes(true);
-    const result = await resolveFairMeetRoutes(DEFAULT_FRIENDS, hubOverride);
+    const participants = friendsOverride ?? activeFriends;
+    const result = await resolveFairMeetRoutes(participants, hubOverride);
     setFairMeet(result);
     setIsLoadingRoutes(false);
   };
@@ -517,8 +530,8 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
 
     fairMeet.routes.forEach((route, idx) => {
       const friend =
-        DEFAULT_FRIENDS.find((f) => f.id === route.participantId) ??
-        DEFAULT_FRIENDS[idx];
+        activeFriends.find((f) => f.id === route.participantId) ??
+        activeFriends[idx];
       const isSouthOfHub = route.origin.latitude < fairMeet.bestCafe.latitude;
       const el = createFriendMarkerElement(
         friend?.shortName ?? route.participantName.split(' ')[0],
@@ -625,16 +638,26 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   };
 
   const handleRequestC2CFairMeet = async (listing: C2CListing) => {
-    const ok = onRequestFairMeetEscrow(listing);
-    if (!ok) return;
-    await triggerCheckoutImpact();
+    if (isBookingId) return;
+    setIsBookingId(listing.id);
+    try {
+      const { participants, hub } = buildRegionalMeetupContext(listing);
+      const res = await onRequestFairMeetEscrow(listing, hub, participants);
+      if (!res.ok) return;
+      await triggerCheckoutImpact();
 
-    // Compute midpoint hub from fair-meet-osrm-engine minimax + verified hubs
-    const fairestHub = selectFairestHubForParticipants(DEFAULT_FRIENDS, 'TP.HCM');
-    setEscrowNotice(t('fairmeet.depositToast', { hub: fairestHub.name }));
-    setSubView('map');
-    void loadRoutes(fairestHub);
-    window.setTimeout(() => setEscrowNotice(null), 5000);
+      setActiveFriends(participants);
+      setEscrowNotice(t('fairmeet.depositToast', { hub: hub.name }));
+      setSubView('map');
+      if (res.fairMeet) {
+        setFairMeet(res.fairMeet);
+      } else {
+        void loadRoutes(hub, participants);
+      }
+      window.setTimeout(() => setEscrowNotice(null), 5000);
+    } finally {
+      setIsBookingId(null);
+    }
   };
 
   const handleExportVideo = async () => {
@@ -700,7 +723,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                   : 'bg-zinc-800 text-zinc-300'
               }`}
             >
-              {C2C_LISTINGS.length}
+              {listings.length}
             </span>
           </button>
         </div>
@@ -730,7 +753,8 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                 <span className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
                 <div className="min-w-0 leading-tight">
                   <p className="whitespace-nowrap font-mono text-[11px] font-semibold text-[#F4F4F5]">
-                    {t('fairmeet.cityTag')}
+                    {t('fairmeet.cityTag')} ·{' '}
+                    <span className="text-[#F59E0B]">{hubs.length} Hubs</span>
                   </p>
                   <p className="tnum whitespace-nowrap font-mono text-[10px] text-zinc-400">
                     <span className="text-[#10B981]">{fpsDisplay} fps</span> ·{' '}
@@ -841,8 +865,8 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
               <div className="v-grid-4 divide-x divide-zinc-800 border-t border-zinc-800 bg-[#0D0D10]">
                 {fairMeet.routes.map((route, idx) => {
                   const friend =
-                    DEFAULT_FRIENDS.find((f) => f.id === route.participantId) ??
-                    DEFAULT_FRIENDS[idx];
+                    activeFriends.find((f) => f.id === route.participantId) ??
+                    activeFriends[idx];
                   const isSelected = selectedFriendId === route.participantId;
                   return (
                     <button
@@ -879,18 +903,21 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
           </div>
         </div>
 
-        {/* C2C PASS & TRADE VIEW */}
+        {/* C2C PASS & TRADE VIEW (20 Verified Listings across VN / US / UK) */}
         {subView === 'c2c' && (
           <div className="no-scrollbar relative z-20 h-full space-y-3 overflow-y-auto bg-[#09090B] px-3.5 pb-4 pt-3">
-            {/* Escrow Wallet Header Card */}
+            {/* Escrow Wallet + Hub Count Header Card */}
             <div className="flex items-center justify-between gap-2 rounded-[18px] border border-zinc-800 bg-[#111114] p-3.5">
               <div className="min-w-0 pr-2">
                 <h2 className="font-display text-[15px] font-bold tracking-[-0.02em] text-[#F4F4F5]">
                   {t('fairmeet.c2cHeader')}
                 </h2>
-                <p className="mt-0.5 font-sans text-[12px] leading-snug text-zinc-400">
+                <p className="mt-0.5 font-sans text-[11.5px] leading-snug text-zinc-400">
                   {t('fairmeet.c2cSub')}
                 </p>
+                <span className="mt-1.5 inline-block rounded-[6px] border border-zinc-700 bg-[#09090B] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#F59E0B]">
+                  {t('fairmeet.hubBadgeCount', { count: hubs.length })}
+                </span>
               </div>
               <div className="shrink-0 rounded-[12px] border border-[#F59E0B]/40 bg-[#09090B] px-3 py-2 text-right">
                 <span className="flex items-center justify-end gap-1 font-mono text-[10px] text-zinc-400">
@@ -903,101 +930,138 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
               </div>
             </div>
 
+            {/* Region Filter Pills for C2C: All | VN | US | UK */}
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {(['ALL', 'VN', 'US', 'UK'] as const).map((rc) => {
+                const active = c2cRegionFilter === rc;
+                const count =
+                  rc === 'ALL'
+                    ? listings.length
+                    : listings.filter((l) => l.countryCode === rc).length;
+                const label =
+                  rc === 'ALL' ? `All (${count})` : `${rc} (${count})`;
+                return (
+                  <button
+                    key={rc}
+                    type="button"
+                    onClick={() => {
+                      void triggerLightTap();
+                      setC2cRegionFilter(rc);
+                    }}
+                    className={`min-h-[34px] shrink-0 rounded-[9px] border px-3 font-mono text-[11px] font-semibold transition ${
+                      active
+                        ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
+                        : 'border-zinc-800 bg-[#111114] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
             {/* C2C Pass / Trade Listings */}
-            {C2C_LISTINGS.map((listing) => {
-              const isRequested = requestedC2cIds.includes(listing.id);
-              const title = isVi ? listing.titleVi : listing.titleEn;
-              const wants = isVi ? listing.wantsVi : listing.wantsEn;
+            {listings
+              .filter((l) => c2cRegionFilter === 'ALL' || l.countryCode === c2cRegionFilter)
+              .map((listing) => {
+                const isRequested = requestedC2cIds.includes(listing.id);
+                const title = isVi ? listing.titleVi : listing.titleEn;
+                const wants = isVi ? listing.wantsVi : listing.wantsEn;
 
-              return (
-                <article
-                  key={listing.id}
-                  className="card vioris-card-compact m-nolift overflow-hidden rounded-[18px] border border-zinc-800 bg-[#111114]"
-                >
-                  <div className="v-grid-12 gap-3 p-3">
-                    <div className="v-span-4 overflow-hidden rounded-[10px] border border-zinc-800 bg-[#09090B]">
-                      <img
-                        src={listing.imageUrl}
-                        alt={title}
-                        className="vioris-cover-img aspect-square h-full w-full object-cover"
-                      />
-                    </div>
+                return (
+                  <article
+                    key={listing.id}
+                    className="card vioris-card-compact m-nolift overflow-hidden rounded-[18px] border border-zinc-800 bg-[#111114]"
+                  >
+                    <div className="v-grid-12 gap-3 p-3">
+                      <div className="v-span-4 overflow-hidden rounded-[10px] border border-zinc-800 bg-[#09090B]">
+                        <img
+                          src={listing.imageUrl}
+                          alt={title}
+                          className="vioris-cover-img aspect-square h-full w-full object-cover"
+                        />
+                      </div>
 
-                    <div className="v-span-8 flex min-w-0 flex-col justify-between py-0.5">
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`rounded-[6px] px-2 py-0.5 font-mono text-[10px] font-bold ${
-                              listing.type === 'PASS'
-                                ? 'border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]'
-                                : 'border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B]'
-                            }`}
-                          >
-                            {listing.type === 'PASS'
-                              ? t('fairmeet.typePass')
-                              : t('fairmeet.typeTrade')}
-                          </span>
-                          <span className="tnum font-mono text-[13.5px] font-bold text-[#F4F4F5]">
-                            {formatRegionPrice(listing.priceVnd, region)}
-                          </span>
+                      <div className="v-span-8 flex min-w-0 flex-col justify-between py-0.5">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span
+                                className={`shrink-0 rounded-[6px] px-2 py-0.5 font-mono text-[10px] font-bold ${
+                                  listing.type === 'PASS'
+                                    ? 'border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]'
+                                    : 'border border-[#F59E0B]/40 bg-[#F59E0B]/15 text-[#F59E0B]'
+                                }`}
+                              >
+                                {listing.type === 'PASS'
+                                  ? t('fairmeet.typePass')
+                                  : t('fairmeet.typeTrade')}
+                              </span>
+                              <span className="truncate font-mono text-[9.5px] font-semibold text-zinc-400">
+                                {listing.skuCode}
+                              </span>
+                            </div>
+                            <span className="tnum shrink-0 font-mono text-[13.5px] font-bold text-[#F4F4F5]">
+                              {formatRegionPrice(listing.priceVnd, region)}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-1.5 line-clamp-2 font-display text-[13.5px] font-semibold leading-snug text-[#F4F4F5]">
+                            {title}
+                          </h3>
+
+                          {wants && (
+                            <p className="mt-1 truncate font-sans text-[11px] text-[#F59E0B]">
+                              {t('fairmeet.wantsLabel')} {wants}
+                            </p>
+                          )}
                         </div>
 
-                        <h3 className="mt-1.5 line-clamp-2 font-display text-[14px] font-semibold leading-snug text-[#F4F4F5]">
-                          {title}
-                        </h3>
-
-                        {wants && (
-                          <p className="mt-1 truncate font-sans text-[11px] text-[#F59E0B]">
-                            {t('fairmeet.wantsLabel')} {wants}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="mt-2 flex items-center justify-between font-mono text-[10.5px] text-zinc-400">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#F59E0B]/50 bg-[#09090B] text-[9px] font-bold text-[#F59E0B]">
-                            {listing.sellerAvatar}
+                        <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                          <span className="flex items-center gap-1.5 truncate">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#F59E0B]/50 bg-[#09090B] text-[9px] font-bold text-[#F59E0B]">
+                              {listing.sellerAvatar}
+                            </span>
+                            <span className="truncate">{listing.sellerName}</span>
                           </span>
-                          <span className="truncate">{listing.sellerName}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1 text-zinc-400">
-                          <MapPin className="h-3 w-3 text-[#F59E0B]" />
-                          <span>{listing.district.split('·')[0].trim()}</span>
-                        </span>
+                          <span className="flex shrink-0 items-center gap-1 text-zinc-400">
+                            <MapPin className="h-3 w-3 text-[#F59E0B]" />
+                            <span>{listing.city}</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="border-t border-zinc-800 bg-[#0D0D10] p-2.5">
-                    <button
-                      type="button"
-                      disabled={isRequested || walletCredits < 30}
-                      onClick={() => void handleRequestC2CFairMeet(listing)}
-                      className={`btn flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border font-display text-[13px] font-bold transition ${
-                        isRequested
-                          ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
-                          : walletCredits < 30
-                            ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
-                            : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B]'
-                      }`}
-                    >
-                      {isRequested ? (
-                        <ShieldCheck className="h-4 w-4" />
-                      ) : (
-                        <Handshake className="h-4 w-4" />
-                      )}
-                      <span>
-                        {isRequested
-                          ? t('fairmeet.requestedBtn')
-                          : walletCredits < 30
-                            ? t('fairmeet.insufficientCredits')
-                            : t('fairmeet.requestBtn')}
-                      </span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                    <div className="border-t border-zinc-800 bg-[#0D0D10] p-2.5">
+                      <button
+                        type="button"
+                        disabled={isRequested || walletCredits < 30 || isBookingId === listing.id}
+                        onClick={() => void handleRequestC2CFairMeet(listing)}
+                        className={`btn flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border font-display text-[13px] font-bold transition ${
+                          isRequested
+                            ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
+                            : walletCredits < 30
+                              ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
+                              : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B]'
+                        }`}
+                      >
+                        {isRequested ? (
+                          <ShieldCheck className="h-4 w-4" />
+                        ) : (
+                          <Handshake className="h-4 w-4" />
+                        )}
+                        <span>
+                          {isRequested
+                            ? t('fairmeet.requestedBtn')
+                            : walletCredits < 30
+                              ? t('fairmeet.insufficientCredits')
+                              : t('fairmeet.requestBtn')}
+                        </span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
           </div>
         )}
 

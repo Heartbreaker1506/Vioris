@@ -1,73 +1,91 @@
 {
   "app": {
     "brand": "Vioris",
-    "subtitle": "Drops · Queue · Fair-Meet",
+    "subtitle": "Drops · Queue · Fair-Meet · Wallet",
     "credits": "{{count}} CR",
     "helpAria": "How Vioris works",
     "tabs": {
       "radar": "Drop Feed",
       "queue": "Smart Queue",
-      "fairmeet": "Fair-Meet & C2C"
+      "fairmeet": "Fair-Meet",
+      "wallet": "Wallet & VIP"
     }
   },
   "scanner": {
     "status": "LIVE SCANNER: PopMart US/UK · 0.18s · TLS Cleared",
-    "skuCount": "{{count}} Golden SKUs"
+    "sourceLive": "API LIVE",
+    "sourceSnapshot": "50 SKUs"
   },
   "filters": {
     "all": "All Drops",
     "artToys": "Art Toys",
     "concert": "Concert Tickets",
-    "searchPlaceholder": "Search Labubu, Crybaby, Skullpanda, ATSH..."
+    "statusAll": "All",
+    "statusLive": "Live",
+    "statusUpcoming": "Soon",
+    "searchPlaceholder": "Search SKU, Labubu, ATSH..."
   },
   "feed": {
-    "liveNow": "LIVE RESTOCK",
+    "liveNow": "LIVE STOCK",
     "upcoming": "UPCOMING DROP",
-    "marketDip": "COOLING",
-    "unitsLeft": "{{count}} left",
+    "stockRemaining": "Stock: {{count}} left",
+    "stockUpcoming": "Stock: 0 (Queued)",
+    "skuLabel": "SKU:",
+    "verifiedMarket": "Verified Ref.",
     "retail": "Retail Price",
     "resale": "Resale Est.",
     "netProfit": "Est. Net Profit",
     "marketGap": "Market Spread",
-    "ctaCheckout": "1-Tap Direct Checkout",
-    "ctaCheckoutSub": "Lock item · Trigger Haptic",
-    "ctaJoinQueue": "Join Insured Queue",
-    "queuedBadge": "Queued #{{rank}}",
+    "ctaReserveSlot": "Reserve Auto-Track Slot",
+    "ctaReserveSub": "Lock Rank in Smart Queue · Trigger Haptic",
+    "ctaSlotActive": "Tracking in Smart Queue #{{rank}}",
     "opensIn": "Drops in {{time}}",
-    "empty": "No matching drops in this category."
+    "empty": "No matching drops in this filter."
   },
-  "checkout": {
-    "lockedTitle": "Reservation Slot Locked",
-    "holdTime": "Checkout Hold",
-    "estProfit": "Projected Profit",
-    "openStore": "Complete on Store",
-    "close": "Close",
-    "hapticLabel": "Haptic"
+  "slotPopup": {
+    "title": "Auto-Track Slot Reserved",
+    "subtitle": "Registered in Smart Queue (Tab 2)",
+    "skuCode": "Verified SKU Code",
+    "stockLeft": "Remaining Stock",
+    "queueRank": "Smart Queue Rank",
+    "insurance": "100% No-Win No-Fee Refund Active",
+    "cartRuleLocked": "Direct checkout link unlocks ONLY after our auto-tracker secures a real shopping cart hold.",
+    "cartRuleUnlocked": "Real shopping cart captured! Ready for direct checkout.",
+    "viewQueue": "Track in Smart Queue",
+    "directCheckoutCart": "Complete Captured Cart",
+    "close": "Close"
   },
   "queue": {
-    "badge": "INSURED DROP QUEUE · {{item}}",
-    "rankHeadlinePre": "Your Position:",
+    "badge": "TRACKING SKU {{sku}} · {{item}}",
+    "rankHeadlinePre": "Slot Position:",
     "rankValue": "Rank #{{rank}}",
     "rankHeadlinePost": "in queue",
-    "rankDesc": "Only 1 slot ahead — auto-checkout triggers the moment stock unlocks.",
+    "rankDesc": "Monitoring stock ticks continuously. Payment unlocks only when a real cart hold succeeds.",
     "rankBoxLabel": "RANK",
     "progressTitle": "Queue Progress (1 → 10)",
     "almostReady": "Next in line · {{pct}}%",
     "you": "YOU",
     "lock": "NEXT",
-    "leftNote": "← #1 Auto-Checkout",
+    "leftNote": "← #1 Auto-Capture",
     "rightNote": "#10 Queue Tail →",
     "refundTag": "100% REFUNDABLE · ACTIVE",
     "insuranceTitle": "No-Win No-Fee Protection:",
-    "insuranceBodyPre": "Missed the drop =",
+    "insuranceBodyPre": "No cart captured =",
     "insuranceBodyHighlight": "100% Credits refunded to wallet",
     "protectedCredits": "Protecting {{credits}} staked Credits",
     "zeroRisk": "Zero risk",
+    "trackedListTitle": "Your Auto-Tracked SKU Slots ({{count}})",
+    "slotStatusTracking": "TRACKING STOCK",
+    "slotStatusCaptured": "CART CAPTURED",
+    "checkoutLockedNote": "Locked until cart capture",
+    "simulateCaptureBtn": "Simulate Real Cart Capture",
+    "payWithCreditsBtn": "Pay Captured Cart (-{{cost}} CR)",
+    "cartPaidBadge": "Cart Paid · +Order Logged",
     "cycleEyebrow": "RESTOCK MONITOR CYCLE",
     "cycleLabel": "Next expected restock: {{minutes}} min left",
     "countdown": "Countdown",
-    "cycleFooter": "Auto-reserves slot when unlocked",
-    "viewDrops": "Open Live Feed"
+    "cycleFooter": "Auto-captures cart when stock unlocks",
+    "viewDrops": "Back to Drop Feed"
   },
   "fairmeet": {
     "modeMap": "Fair-Meet Map",
@@ -75,25 +93,58 @@
     "cityTag": "@city_solved",
     "osrmLive": "Live OSRM",
     "osrmCached": "City Streets",
+    "hubBadgeCount": "{{count}} Hubs (VN/US/UK)",
     "exportVideo": "Export 9:16 Video",
     "exporting": "Rendering 9:16 ({{pct}}%)...",
     "orbit": "Orbit",
     "fairness": "Fairness",
-    "hubCaption": "Fair-Meet Safe Hub · 4 neon #F59E0B street streams",
+    "hubCaption": "Safe Exchange Hub · 4 converging street routes",
     "c2cHeader": "Verified C2C Marketplace",
-    "c2cSub": "Pass or trade art toys & concert passes with fair midpoint escrow.",
+    "c2cSub": "Browse 20 verified listings (VN · US · UK) with 30 CR escrow meetup protection.",
     "walletLabel": "Escrow Wallet",
+    "filterAll": "All (20)",
     "typePass": "PASS",
     "typeTrade": "TRADE",
     "wantsLabel": "Looking for:",
     "requestBtn": "Request Fair-Meet (-30 CR)",
     "requestedBtn": "Hub Locked (-30 CR)",
-    "insufficientCredits": "Not enough Credits",
-    "depositToast": "Reserved 30 Credits escrow & routed Fair-Meet to {{hub}}!",
+    "insufficientCredits": "Need 30 Credits",
+    "depositToast": "Locked 30 CR escrow · Routed Fair-Meet to {{hub}}",
     "videoModalTitle": "9:16 Fair-Meet Route Video Ready",
     "videoModalSub": "Vertical reel exported via MapLibre WebGL compositor",
     "downloadVideo": "Download 9:16 Video",
     "close": "Close"
+  },
+  "wallet": {
+    "balanceEyebrow": "VERIFIED VIORIS WALLET",
+    "creditsUnit": "Credits",
+    "vipBadge": "VIP PASS ACTIVE",
+    "freeBadge": "STANDARD PASS",
+    "syncBackend": "Live Backend DB",
+    "syncSnapshot": "Local Snapshot",
+    "vipPerksTitle": "VIP Pass Benefits",
+    "vipPerks": "Priority Queue +25% · 100% No-Win Refund · 02:00 AM Drop Siren",
+    "activateVipBtn": "Upgrade VIP Pass (-100 CR)",
+    "vipActivatedToast": "VIP Pass upgraded! Priority Queue & 02:00 AM Siren armed.",
+    "topupTitle": "Top Up Credits",
+    "gatewayPayos": "PayOS VietQR (VN)",
+    "gatewayStripe": "Stripe Card / Apple Pay",
+    "createQrBtn": "Generate PayOS VietQR",
+    "creatingQr": "Connecting PayOS...",
+    "confirmDemoPayos": "Confirm VietQR Paid (+{{cr}} CR)",
+    "openPayosLink": "Open PayOS Checkout",
+    "payStripeBtn": "Pay {{price}} via Stripe (+{{cr}} CR)",
+    "stripeSub": "Visa •••• 4242 · Instant USD / GBP Settlement",
+    "alarmTitle": "02:00 AM Drop Alarm Siren",
+    "alarmDesc": "Critical sound + haptic wake-up alert when secret restocks hit US/UK/VN overnight.",
+    "alarmBtn": "Test 2:00 AM Alarm Siren",
+    "alarmOverlayEyebrow": "02:00 AM CRITICAL DROP OVERRIDE",
+    "alarmOverlayTitle": "Secret Restock Detected Live!",
+    "alarmOverlayBody": "SKU PM-675-MAC-SEC unlocked 2 units. Smart Queue #2 is armed — respond now.",
+    "alarmStopBtn": "Silence Alarm & Open Feed",
+    "alarmDismissBtn": "Silence Alarm",
+    "historyTitle": "Escrow & Credit Ledger",
+    "historyEmpty": "No transactions recorded yet."
   },
   "onboarding": {
     "skip": "Skip",
@@ -102,21 +153,20 @@
     "done": "Start Hunting",
     "steps": [
       {
-        "tag": "01 · LIVE DROP FEED",
-        "title": "Snipe High-Margin Drops Instantly",
-        "desc": "Real-time US, UK & VN scanner tracks 50 curated Art Toys & Concert Passes, showing Retail vs Resale spread and triggering 1-Tap Haptic Checkout."
+        "tag": "01 · LIVE DROP FEED & REAL SKUS",
+        "title": "Inspect Real SKU Codes & Reserve Slot",
+        "desc": "See live SKU codes (like PM-675-MAC-SEC) and real stock left. Tap Reserve Auto-Track Slot to assign Priority Rank #2 instead of broken homepage redirects."
       },
       {
-        "tag": "02 · 100% INSURED QUEUE",
-        "title": "No-Win, No-Fee Queue Protection",
-        "desc": "Stake Credits to hold top queue priority (#1–#10). If the system misses your item during restock, 100% of staked Credits return to your wallet."
+        "tag": "02 · 100% INSURED SMART QUEUE",
+        "title": "Direct Cart Unlocks Only When Captured",
+        "desc": "Smart Queue monitors your reserved SKUs 24/7. If no cart is captured, 100% of staked Credits refund automatically."
       },
       {
-        "tag": "03 · FAIR-MEET & C2C VIDEO",
-        "title": "Meet Halfway at Safe Hubs",
-        "desc": "Browse C2C pass/trade listings, lock 30 Credits escrow, route everyone via OSRM to a verified Safe Exchange Cafe, and export a 9:16 route video."
+        "tag": "03 · 70 SAFE HUBS & WALLET VIP",
+        "title": "Fair-Meet C2C Escrow & 2 AM Drop Siren",
+        "desc": "Book Fair-Meet across 70 VN/US/UK safe hubs (-30 CR escrow), export 9:16 route reels, and top up via PayOS VietQR or Stripe in Wallet."
       }
     ]
   }
 }
-
