@@ -239,12 +239,12 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                       className="h-11 w-11 shrink-0 rounded-[9px] border border-zinc-800 object-cover"
                     />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span className="shrink-0 whitespace-nowrap rounded-[5px] border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#F59E0B]">
                           {slot.skuCode}
                         </span>
-                        <span className="tnum truncate font-mono text-[10px] text-zinc-400">
-                          #{slot.rank} · {t('feed.stockRemaining', { count: slot.stockLabel })}
+                        <span className="tnum whitespace-nowrap font-mono text-[9.5px] text-zinc-400">
+                          #{slot.rank} · {slot.stockLabel > 0 ? t('feed.stockRemaining', { count: slot.stockLabel }) : '0'}
                         </span>
                       </div>
                       <p className="mt-1 truncate font-display text-[13px] font-semibold text-[#F4F4F5]">
@@ -294,10 +294,10 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                     </span>
                   </button>
                 ) : (
-                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-zinc-800 bg-[#09090B] px-2.5 py-2">
-                    <span className="flex min-w-0 items-center gap-1.5 font-sans text-[11px] text-zinc-400">
+                  <div className="flex flex-col gap-2 rounded-[10px] border border-zinc-800 bg-[#09090B] p-2.5">
+                    <span className="flex items-center gap-1.5 font-sans text-[11px] text-zinc-400">
                       <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                      <span className="truncate">{t('queue.checkoutLockedNote')}</span>
+                      <span>{t('queue.checkoutLockedNote')}</span>
                     </span>
                     <button
                       type="button"
@@ -305,7 +305,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                         void triggerCheckoutImpact();
                         onSimulateCartCapture(slot.skuId);
                       }}
-                      className="shrink-0 rounded-[7px] border border-zinc-700 bg-[#18181C] px-2 py-1 font-mono text-[10px] font-semibold text-[#10B981] hover:border-[#10B981]"
+                      className="flex min-h-[34px] w-full items-center justify-center rounded-[7px] border border-zinc-700 bg-[#18181C] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#10B981] hover:border-[#10B981]"
                     >
                       {t('queue.simulateCaptureBtn')}
                     </button>

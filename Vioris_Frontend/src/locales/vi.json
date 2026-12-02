@@ -13,8 +13,8 @@
   },
   "scanner": {
     "status": "LIVE SCANNER: PopMart US/UK · 0.18s · TLS Cleared",
-    "sourceLive": "API LIVE",
-    "sourceSnapshot": "50 SKU"
+    "sourceLive": "API",
+    "sourceSnapshot": "50"
   },
   "filters": {
     "all": "Tất cả",
@@ -39,7 +39,7 @@
     "ctaReserveSlot": "Đặt Slot Theo Dõi Tự Động",
     "ctaReserveSub": "Ghi nhận vào Smart Queue · Rung Haptic",
     "ctaSlotActive": "Đang canh ở Smart Queue #{{rank}}",
-    "opensIn": "Mở bán sau {{time}}",
+    "opensIn": "{{time}}",
     "empty": "Chưa có sản phẩm phù hợp bộ lọc này."
   },
   "slotPopup": {
@@ -75,7 +75,7 @@
     "protectedCredits": "Đang bảo vệ {{credits}} Credits đặt slot",
     "zeroRisk": "0 rủi ro",
     "trackedListTitle": "Danh sách SKU đang canh slot ({{count}})",
-    "slotStatusTracking": "ĐANG CANH KHO",
+    "slotStatusTracking": "ĐANG CANH",
     "slotStatusCaptured": "ĐÃ GIỮ GIỎ THẬT",
     "checkoutLockedNote": "Chờ giữ được giỏ thật",
     "simulateCaptureBtn": "Test: Săn Được Giỏ Thật",
@@ -98,7 +98,7 @@
     "exporting": "Đang xuất 9:16 ({{pct}}%)...",
     "orbit": "Xoay",
     "fairness": "Công bằng",
-    "hubCaption": "Điểm hẹn an toàn · 4 tuyến phố hội tụ",
+    "hubCaption": "Điểm hẹn · 4 tuyến hội tụ",
     "c2cHeader": "Sàn C2C Đã Kiểm Định",
     "c2cSub": "20 tin pass/đổi VN · US · UK — bấm hẹn gặp trừ cọc Escrow 30 Credits.",
     "walletLabel": "Số dư Ví",

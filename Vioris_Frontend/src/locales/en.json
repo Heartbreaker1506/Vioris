@@ -13,8 +13,8 @@
   },
   "scanner": {
     "status": "LIVE SCANNER: PopMart US/UK · 0.18s · TLS Cleared",
-    "sourceLive": "API LIVE",
-    "sourceSnapshot": "50 SKUs"
+    "sourceLive": "API",
+    "sourceSnapshot": "50"
   },
   "filters": {
     "all": "All Drops",
@@ -39,7 +39,7 @@
     "ctaReserveSlot": "Reserve Auto-Track Slot",
     "ctaReserveSub": "Lock Rank in Smart Queue · Trigger Haptic",
     "ctaSlotActive": "Tracking in Smart Queue #{{rank}}",
-    "opensIn": "Drops in {{time}}",
+    "opensIn": "{{time}}",
     "empty": "No matching drops in this filter."
   },
   "slotPopup": {
@@ -75,7 +75,7 @@
     "protectedCredits": "Protecting {{credits}} staked Credits",
     "zeroRisk": "Zero risk",
     "trackedListTitle": "Your Auto-Tracked SKU Slots ({{count}})",
-    "slotStatusTracking": "TRACKING STOCK",
+    "slotStatusTracking": "TRACKING",
     "slotStatusCaptured": "CART CAPTURED",
     "checkoutLockedNote": "Locked until cart capture",
     "simulateCaptureBtn": "Simulate Real Cart Capture",
@@ -98,7 +98,7 @@
     "exporting": "Rendering 9:16 ({{pct}}%)...",
     "orbit": "Orbit",
     "fairness": "Fairness",
-    "hubCaption": "Safe Exchange Hub · 4 converging street routes",
+    "hubCaption": "Safe Hub · 4 converging routes",
     "c2cHeader": "Verified C2C Marketplace",
     "c2cSub": "Browse 20 verified listings (VN · US · UK) with 30 CR escrow meetup protection.",
     "walletLabel": "Escrow Wallet",

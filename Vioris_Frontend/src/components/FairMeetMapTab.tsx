@@ -826,9 +826,9 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
             </div>
 
             {escrowNotice && (
-              <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-[#10B981]/55 bg-[#111114]/95 px-3 py-2 font-sans text-[11.5px] font-medium text-[#10B981] shadow-lg">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-[#10B981]/55 bg-[#111114]/95 px-3 py-2 font-sans text-[11px] font-medium leading-snug text-[#10B981] shadow-lg">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span className="truncate">{escrowNotice}</span>
+                <span>{escrowNotice}</span>
               </div>
             )}
           </div>
