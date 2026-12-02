@@ -134,13 +134,13 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
     >
       {/* 1. Compact Top Live Scanner Strip + Category & Status Filters */}
       <div className="shrink-0 space-y-2 border-b border-zinc-800 bg-[#09090B] px-3.5 pb-2.5 pt-2.5">
-        <div className="flex items-center justify-between gap-2 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5">
-          <p className="flex min-w-0 items-center gap-1.5 truncate font-mono text-[10px] font-medium tracking-tight text-zinc-200">
+        <div className="flex items-center justify-between gap-1.5 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5">
+          <p className="flex min-w-0 items-center gap-1.5 font-mono text-[9.5px] font-medium tracking-tight text-zinc-200">
             <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
             <span className="truncate">{t('scanner.status')}</span>
           </p>
           <span
-            className={`shrink-0 rounded-[6px] border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+            className={`shrink-0 rounded-[5px] border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
               feedSource === 'VIORIS_BACKEND'
                 ? 'border-[#10B981]/45 bg-[#10B981]/15 text-[#10B981]'
                 : 'border-zinc-800 bg-[#09090B] text-[#F59E0B]'
@@ -417,9 +417,9 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                     </button>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-2">
+                      <div className="flex shrink-0 items-center gap-1.5 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-2">
                         <Clock className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                        <span className="tnum truncate font-mono text-[11px] font-semibold text-zinc-200">
+                        <span className="tnum whitespace-nowrap font-mono text-[11px] font-semibold text-zinc-200">
                           {t('feed.opensIn', { time: formatCountdown(liveRemainingSec) })}
                         </span>
                       </div>
@@ -427,7 +427,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleReserveSlot(item)}
-                        className={`btn flex h-[42px] shrink-0 items-center gap-1.5 rounded-[10px] border px-3 font-display text-[12px] font-bold transition ${
+                        className={`btn flex h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 font-display text-[11.5px] font-bold transition ${
                           queuedSlot
                             ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
                             : 'border-zinc-700 bg-[#18181C] text-[#F4F4F5] hover:border-[#F59E0B]'
