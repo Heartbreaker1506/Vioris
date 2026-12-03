@@ -11,10 +11,12 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "node prisma/seed.js",
     "import:excel": "node scripts/importExcelData.js",
+    "import:usuk-c2c": "node scripts/importUsUkAndC2cData.js",
     "test:popmart": "node scripts/testPopmartScraper.js",
     "test:fairmeet": "node scripts/testFairMeet.js",
     "test:book-meetup": "node scripts/testBookMeetup.js",
-    "test:shopify": "node scripts/testShopifyUsUk.js"
+    "test:shopify": "node scripts/testShopifyUsUk.js",
+    "test:auth-concert": "node scripts/testAuthAndConcerts.js"
   },
   "dependencies": {
     "@payos/node": "^2.0.6",
