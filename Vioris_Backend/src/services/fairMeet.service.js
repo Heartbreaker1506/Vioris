@@ -652,14 +652,57 @@ async function fetchParticipantRoutesGeoJSON(participants, bestVenueEvaluation) 
   };
 }
 
+function buildPrivacySafeRoutesAndGeoJSON(routes, destination) {
+  const safeRoutes = routes.map((r) => ({
+    participantId: r.participantId,
+    participantName: r.participantName,
+    durationSec: r.durationSec,
+    durationMin: r.durationMin,
+    distanceMeters: r.distanceMeters,
+    distanceKm: r.distanceKm,
+    destination: {
+      venueId: destination.id,
+      name: destination.name,
+      latitude: destination.latitude,
+      longitude: destination.longitude,
+    },
+  }));
+
+  const safeGeoJSON = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {
+          featureType: 'FAIR_MEET_CAFE',
+          venueId: destination.id,
+          name: destination.name,
+          address: destination.address,
+          rating: destination.rating,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [destination.longitude, destination.latitude],
+        },
+      },
+    ],
+  };
+
+  return {
+    safeRoutes,
+    safeGeoJSON,
+  };
+}
+
 /**
  * Main Fair Meet calculation engine:
  * 1. Validates 2 - 6 participant coordinates
- * 2. Computes geographic centroid
+ * 2. Computes geographic centroid internally
  * 3. Fetches candidate PartnerVenues from PostgreSQL
  * 4. Calls OSRM Table API to compute real travel durations & distances
  * 5. Picks the fairest Cafe (minimizing travel time variance & average travel time)
- * 6. Calls OSRM Route API to return GeoJSON road coordinates for all participants
+ * 6. Returns ONLY public Safe Hub coordinates + per-participant distance/time estimates
+ *    (strictly redacts private home coordinates, origin points, and OSRM table URLs)
  */
 async function calculateFairMeetPoint(payload) {
   const startedAt = Date.now();
@@ -667,7 +710,7 @@ async function calculateFairMeetPoint(payload) {
   const midpoint = calculateGeographicMidpoint(participants);
 
   // Check Redis/memory cache for identical participant coordinates
-  const cacheKey = `fairmeet:calc:${participants
+  const cacheKey = `fairmeet:calc:v2:${participants
     .map((p) => `${p.latitude},${p.longitude}`)
     .join('|')}`;
   const cached = await cacheService.get(cacheKey);
@@ -684,26 +727,36 @@ async function calculateFairMeetPoint(payload) {
   );
 
   const bestEvaluation = rankedVenues[0];
-  const { routes, geoJsonFeatureCollection, roadGeometries } =
-    await fetchParticipantRoutesGeoJSON(participants, bestEvaluation);
+  const { routes } = await fetchParticipantRoutesGeoJSON(participants, bestEvaluation);
+  const { safeRoutes, safeGeoJSON } = buildPrivacySafeRoutesAndGeoJSON(
+    routes,
+    bestEvaluation.venue
+  );
 
   const result = {
     success: true,
+    privacy: {
+      coordinatesProtected: true,
+      safeHubOnly: true,
+      privateOriginsExposed: false,
+    },
     participantCount: participants.length,
-    participants,
-    geographicMidpoint: midpoint,
+    participants: participants.map((p) => ({
+      id: p.id,
+      name: p.name,
+      privacyRedacted: true,
+    })),
     osrmEngine: {
       baseUrl: OSRM_BASE_URL,
       matrixProvider: travelMatrix.provider,
-      tableApiUrl: travelMatrix.tableUrl,
     },
     bestCafe: {
       ...bestEvaluation.venue,
       fairnessMetrics: bestEvaluation.fairnessMetrics,
     },
-    routes,
-    roadGeometries,
-    geoJSON: geoJsonFeatureCollection,
+    travelEstimates: safeRoutes,
+    routes: safeRoutes,
+    geoJSON: safeGeoJSON,
     alternativeCafes: rankedVenues.slice(1, 4).map((item) => ({
       ...item.venue,
       fairnessMetrics: item.fairnessMetrics,
@@ -821,23 +874,25 @@ async function bookMeetupWithEscrow(payload = {}) {
     seller
   );
 
-  // Calculate OSRM Fair-Meet midpoint cafe & GeoJSON routes
+  const internalParticipants = [
+    {
+      id: buyer.id,
+      name: buyer.fullName || buyer.email,
+      latitude: buyerPoint.latitude,
+      longitude: buyerPoint.longitude,
+    },
+    {
+      id: seller.id,
+      name: seller.fullName || seller.email,
+      latitude: sellerPoint.latitude,
+      longitude: sellerPoint.longitude,
+    },
+  ];
+
+  // Calculate OSRM Fair-Meet midpoint cafe & estimated distances/times (privacy-safe response)
   const fairMeet = await calculateFairMeetPoint({
     skipCache: true,
-    participants: [
-      {
-        id: buyer.id,
-        name: buyer.fullName || buyer.email,
-        latitude: buyerPoint.latitude,
-        longitude: buyerPoint.longitude,
-      },
-      {
-        id: seller.id,
-        name: seller.fullName || seller.email,
-        latitude: sellerPoint.latitude,
-        longitude: sellerPoint.longitude,
-      },
-    ],
+    participants: internalParticipants,
   });
 
   // Resolve persisted PartnerVenue in PostgreSQL (allow explicit venueId override if valid)
@@ -867,26 +922,30 @@ async function bookMeetupWithEscrow(payload = {}) {
     throw err;
   }
 
-  // If user requested a specific venueId different from OSRM top-1, re-compute exact GeoJSON routes to that venue
+  // If user requested a specific venueId different from OSRM top-1, re-compute travel estimates to that Safe Hub
   let finalRoutes = fairMeet.routes;
   let finalGeoJSON = fairMeet.geoJSON;
   let finalBestCafe = fairMeet.bestCafe;
   if (venueId && selectedVenue.id !== fairMeet.bestCafe.id) {
     const customMatrix = await fetchOsrmTravelMatrix(
-      fairMeet.participants,
+      internalParticipants,
       [{ ...selectedVenue, distanceFromMidpointKm: 0 }]
     );
     const customEval = rankVenuesByFairness(
-      fairMeet.participants,
+      internalParticipants,
       [{ ...selectedVenue, distanceFromMidpointKm: 0 }],
       customMatrix
     )[0];
     const customRouteData = await fetchParticipantRoutesGeoJSON(
-      fairMeet.participants,
+      internalParticipants,
       customEval
     );
-    finalRoutes = customRouteData.routes;
-    finalGeoJSON = customRouteData.geoJsonFeatureCollection;
+    const sanitizedCustom = buildPrivacySafeRoutesAndGeoJSON(
+      customRouteData.routes,
+      customEval.venue
+    );
+    finalRoutes = sanitizedCustom.safeRoutes;
+    finalGeoJSON = sanitizedCustom.safeGeoJSON;
     finalBestCafe = {
       ...customEval.venue,
       fairnessMetrics: customEval.fairnessMetrics,
@@ -1011,6 +1070,11 @@ async function bookMeetupWithEscrow(payload = {}) {
 
   return {
     success: true,
+    privacy: {
+      coordinatesProtected: true,
+      safeHubOnly: true,
+      privateOriginsExposed: false,
+    },
     booking: {
       id: txOutput.booking.id,
       listingId: txOutput.booking.listingId,
@@ -1031,8 +1095,8 @@ async function bookMeetupWithEscrow(payload = {}) {
       sellerRemainingCredits: txOutput.sellerRemainingCredits,
     },
     osrmEngine: fairMeet.osrmEngine,
-    geographicMidpoint: fairMeet.geographicMidpoint,
     bestCafe: finalBestCafe,
+    travelEstimates: finalRoutes,
     routes: finalRoutes,
     geoJSON: finalGeoJSON,
   };
@@ -1192,9 +1256,36 @@ async function reportMeetupNoShow(bookingId, absentParty = 'SELLER') {
 async function getMeetupBookingById(bookingId) {
   const booking = await prisma.meetupBooking.findUnique({
     where: { id: bookingId },
-    include: {
+    select: {
+      id: true,
+      listingId: true,
+      buyerId: true,
+      sellerId: true,
+      venueId: true,
+      scheduledAt: true,
+      depositCreditsEach: true,
+      buyerDepositLocked: true,
+      sellerDepositLocked: true,
+      escrowStatus: true,
+      fairnessScore: true,
+      googleMapsUrl: true,
+      notes: true,
+      confirmedAt: true,
+      createdAt: true,
+      updatedAt: true,
       venue: true,
-      listing: true,
+      listing: {
+        select: {
+          id: true,
+          title: true,
+          listingType: true,
+          condition: true,
+          basePriceUsd: true,
+          currency: true,
+          countryCode: true,
+          status: true,
+        },
+      },
       buyer: { select: { id: true, fullName: true, email: true, credits: true } },
       seller: { select: { id: true, fullName: true, email: true, credits: true } },
     },

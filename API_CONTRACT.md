@@ -165,7 +165,8 @@ Danh sách 70 Safe Exchange Hubs & Quán Cafe đối tác (`50 VN` + `13 US` + `
 - **Query Params:** `?countryCode=VN|US|UK&city=Ho Chi Minh`
 
 ### `POST /api/v1/fair-meet/calculate`
-Tính quán cafe trung tâm công bằng nhất qua OSRM Table API & trả lộ trình GeoJSON `LineString` cho 2–6 người.
+Tính quán cafe trung tâm công bằng nhất qua OSRM Table API & trả **tọa độ Safe Hub công cộng + khoảng cách/thời gian ước lượng** cho 2–6 người.
+> **Bảo mật tọa độ (Privacy):** Response tuyệt đối **không** trả về tọa độ riêng (`origin`, `participants` lat/lng, `geographicMidpoint`, `tableApiUrl`, hay `LineString` xuất phát từ nhà riêng).
 - **Body:**
 ```json
 {
@@ -177,7 +178,7 @@ Tính quán cafe trung tâm công bằng nhất qua OSRM Table API & trả lộ 
 ```
 
 ### `POST /api/v1/fair-meet/book-meetup`
-**Khóa cọc chống bùng 30 Credits mỗi bên** (Buyer `-30`, Seller `-30` trong `prisma.$transaction`) + gọi OSRM tính quán cafe ở giữa & lộ trình GeoJSON chuẩn.
+**Khóa cọc chống bùng 30 Credits mỗi bên** (Buyer `-30`, Seller `-30` trong `prisma.$transaction`) + gọi OSRM tính quán cafe ở giữa. Response chỉ trả về **tọa độ Safe Hub công cộng** (`bestCafe`, `geoJSON` `Point`) và **khoảng cách/thời gian di chuyển ước lượng** (`travelEstimates` / `routes`), không làm lộ tọa độ riêng giữa Buyer và Seller.
 - **Body:**
 ```json
 {
@@ -192,10 +193,12 @@ Tính quán cafe trung tâm công bằng nhất qua OSRM Table API & trả lộ 
 ```
 *(Nếu không truyền `listingId`, truyền `sellerId` trực tiếp).*
 - **Response `201 Created`:**
+  - `privacy`: `{ coordinatesProtected: true, safeHubOnly: true, privateOriginsExposed: false }`
   - `booking`: `{ id, escrowStatus: "LOCKED_BOTH", depositCreditsEach: 30, ... }`
   - `escrow`: `{ depositPerParty: 30, totalLockedCredits: 60, buyerRemainingCredits, sellerRemainingCredits }`
-  - `bestCafe`: Thông tin quán cafe đối tác + `googleMapsUrl` + `fairnessMetrics`
-  - `routes` & `geoJSON`: GeoJSON `FeatureCollection` sẵn sàng render lên MapLibre / Leaflet.
+  - `bestCafe`: Thông tin Safe Hub công cộng + `googleMapsUrl` + `fairnessMetrics`
+  - `travelEstimates` / `routes`: `[{ participantId, participantName, durationSec, durationMin, distanceMeters, distanceKm, destination }]`
+  - `geoJSON`: GeoJSON `FeatureCollection` chỉ chứa điểm `Point` của Safe Hub công cộng.
 - **Error `402`:** Buyer hoặc Seller không đủ `30 Credits` (không bên nào bị trừ tiền).
 
 ### `GET /api/v1/fair-meet/bookings/:id`
@@ -224,6 +227,60 @@ Tra cứu trạng thái hoặc hủy đơn PayOS.
 
 ### `POST /api/v1/wallet/payos/webhook`
 Webhook PayOS xác thực chữ ký và tự động cộng Credits vào ví user.
+
+---
+
+## 6B. Ví Stripe / Apple Pay Test (US & UK — `USD` / `GBP`)
+
+Phục vụ nút **Stripe Card / Apple Pay** trên Tab 4 (`WalletVipTab.tsx`) với các gói chuẩn `+100 CR` (`$3.99` / `£3.10`), `+300 CR` (`$10.99` / `£8.50`), `+650 CR` (`$20.99` / `£16.20`).
+
+### `POST /api/v1/wallet/stripe/create`
+Tạo phiên thanh toán test Stripe / Apple Pay cho thị trường US (`USD`) hoặc UK (`GBP`).
+- **Body:**
+```json
+{
+  "userId": "<uuid>",
+  "credits": 300,
+  "amountFiat": 10.99,
+  "currency": "USD",
+  "paymentMethod": "STRIPE_CARD"
+}
+```
+*(Hỗ trợ `currency`: `USD` | `GBP`; `paymentMethod`: `STRIPE_CARD` | `APPLE_PAY`.)*
+- **Response `200 OK`:**
+```json
+{
+  "error": 0,
+  "message": "Success",
+  "mode": "STRIPE_SANDBOX_PREVIEW",
+  "creditsToAdd": 300,
+  "payment": {
+    "sessionId": "cs_test_vioris_...",
+    "paymentIntentId": "pi_test_...",
+    "clientSecret": "pi_test_..._secret_...",
+    "amountFiat": 10.99,
+    "amountMinorUnits": 1099,
+    "currency": "USD",
+    "paymentMethod": "STRIPE_CARD",
+    "applePayEnabled": true,
+    "status": "requires_confirmation"
+  }
+}
+```
+
+### `POST /api/v1/wallet/stripe/confirm`
+Xác nhận thanh toán test thành công và cộng Credits vào ví user (idempotent theo `sessionId`, ghi `CreditTransaction` loại `STRIPE_TOPUP`).
+- **Body:**
+```json
+{
+  "sessionId": "cs_test_vioris_...",
+  "userId": "<uuid>",
+  "credits": 300,
+  "amountFiat": 10.99,
+  "currency": "USD"
+}
+```
+- **Response `200 OK`:** Trả về `confirmed: true`, `creditsAdded`, `newBalance`, `currency`, `amountFiat`, `transaction`.
 
 ---
 

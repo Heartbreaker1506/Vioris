@@ -4,6 +4,8 @@ const {
   cancelPayOSOrder,
   handlePayOSWebhook,
   getUserWallet,
+  createStripeTopupSession,
+  confirmStripeTopupSession,
 } = require('../services/wallet.service');
 const { getPayOSClient } = require('../config/payos');
 
@@ -89,6 +91,32 @@ async function getWalletHandler(req, res) {
   }
 }
 
+async function createStripeOrderHandler(req, res) {
+  try {
+    const result = await createStripeTopupSession(req.body || {});
+    return res.status(200).json({ error: 0, message: 'Success', ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      message: err.message || 'Failed to create Stripe test session',
+      data: null,
+    });
+  }
+}
+
+async function confirmStripeOrderHandler(req, res) {
+  try {
+    const result = await confirmStripeTopupSession(req.body || {});
+    return res.status(200).json({ error: 0, message: 'Confirmed', ...result });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      message: err.message || 'Failed to confirm Stripe test session',
+      data: null,
+    });
+  }
+}
+
 module.exports = {
   createPayOSOrderHandler,
   getPayOSOrderHandler,
@@ -96,5 +124,7 @@ module.exports = {
   confirmPayOSWebhookHandler,
   payosWebhookHandler,
   getWalletHandler,
+  createStripeOrderHandler,
+  confirmStripeOrderHandler,
 };
 

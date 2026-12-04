@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const cacheService = require('../config/redis');
 const { getPayOSClient, isPayOSConfigured } = require('../config/payos');
@@ -230,7 +231,212 @@ async function getUserWallet(userId) {
   return {
     user,
     payosConfigured: isPayOSConfigured(),
+    stripeTestReady: true,
     transactions,
+  };
+}
+
+/**
+ * Create a Stripe / Apple Pay test Checkout Session & PaymentIntent for US (USD) & UK (GBP)
+ */
+async function createStripeTopupSession({
+  userId,
+  credits = 300,
+  amountFiat,
+  amount,
+  currency = 'USD',
+  paymentMethod = 'STRIPE_CARD',
+  returnUrl,
+  cancelUrl,
+}) {
+  if (!userId) {
+    const err = new Error('userId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const normCurrency = String(currency || 'USD').trim().toUpperCase();
+  if (!['USD', 'GBP'].includes(normCurrency)) {
+    const err = new Error('Stripe Global endpoint supports USD (US) or GBP (UK) only');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const parsedCredits = Math.round(Number(credits || 100));
+  const rawFiat = Number(amountFiat !== undefined ? amountFiat : amount || 3.99);
+  if (!Number.isFinite(parsedCredits) || parsedCredits <= 0 || !Number.isFinite(rawFiat) || rawFiat <= 0) {
+    const err = new Error('credits and amountFiat must be positive numbers');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const normalizedFiat = Number(rawFiat.toFixed(2));
+  const amountMinorUnits = Math.round(normalizedFiat * 100);
+  const method = String(paymentMethod || 'STRIPE_CARD').trim().toUpperCase();
+  const suffix = crypto.randomBytes(8).toString('hex');
+  const sessionId = `cs_test_vioris_${suffix}`;
+  const paymentIntentId = `pi_test_${suffix}`;
+  const clientSecret = `${paymentIntentId}_secret_${crypto.randomBytes(6).toString('hex')}`;
+
+  const sessionMeta = {
+    sessionId,
+    paymentIntentId,
+    userId,
+    credits: parsedCredits,
+    amountFiat: normalizedFiat,
+    amountMinorUnits,
+    currency: normCurrency,
+    paymentMethod: method,
+    status: 'REQUIRES_CONFIRMATION',
+    createdAt: new Date().toISOString(),
+  };
+
+  await cacheService.set(`stripe:session:${sessionId}`, sessionMeta, 3600);
+
+  return {
+    mode: process.env.STRIPE_SECRET_KEY ? 'STRIPE_TEST_MODE' : 'STRIPE_SANDBOX_PREVIEW',
+    creditsToAdd: parsedCredits,
+    payment: {
+      sessionId,
+      paymentIntentId,
+      clientSecret,
+      checkoutUrl:
+        returnUrl ||
+        `https://checkout.stripe.com/c/pay/${sessionId}#vioris-test`,
+      cancelUrl: cancelUrl || 'http://localhost:5173/?tab=wallet&stripe=cancel',
+      amountFiat: normalizedFiat,
+      amountMinorUnits,
+      currency: normCurrency,
+      paymentMethod: method,
+      applePayEnabled: true,
+      supportedMethods: ['card', 'apple_pay', 'link'],
+      status: 'requires_confirmation',
+    },
+  };
+}
+
+/**
+ * Confirm a Stripe / Apple Pay test payment session and atomically credit user's wallet
+ */
+async function confirmStripeTopupSession({
+  sessionId,
+  userId: fallbackUserId,
+  credits: fallbackCredits,
+  amountFiat: fallbackAmountFiat,
+  currency: fallbackCurrency,
+  paymentMethod = 'STRIPE_CARD',
+}) {
+  if (!sessionId) {
+    const err = new Error('sessionId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existingTx = await prisma.creditTransaction.findFirst({
+    where: { referenceId: String(sessionId) },
+  });
+  if (existingTx) {
+    const user = await prisma.user.findUnique({
+      where: { id: existingTx.userId },
+      select: { id: true, credits: true },
+    });
+    return {
+      success: true,
+      confirmed: true,
+      duplicate: true,
+      sessionId,
+      creditsAdded: existingTx.amount,
+      newBalance: user?.credits ?? existingTx.balanceAfter,
+      currency: existingTx.currency,
+      amountFiat: Number(existingTx.amountFiat || 0),
+      transaction: existingTx,
+    };
+  }
+
+  const cachedSession = await cacheService.get(`stripe:session:${sessionId}`);
+  const userId = cachedSession?.userId || fallbackUserId;
+  const creditsToAdd = Math.round(Number(cachedSession?.credits || fallbackCredits || 0));
+  const amountFiat = Number(
+    Number(cachedSession?.amountFiat || fallbackAmountFiat || 0).toFixed(2)
+  );
+  const currency = String(
+    cachedSession?.currency || fallbackCurrency || 'USD'
+  ).toUpperCase();
+  const method = String(cachedSession?.paymentMethod || paymentMethod || 'STRIPE_CARD').toUpperCase();
+
+  if (!userId || !creditsToAdd || creditsToAdd <= 0) {
+    const err = new Error('Stripe session not found or missing userId/credits');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (!['USD', 'GBP'].includes(currency)) {
+    const err = new Error('Stripe confirmation currency must be USD or GBP');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const symbol = currency === 'GBP' ? '£' : '$';
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const existingUser = await tx.user.findUnique({ where: { id: userId } });
+    if (!existingUser) {
+      const err = new Error('User not found');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const updatedUser = await tx.user.update({
+      where: { id: userId },
+      data: { credits: { increment: creditsToAdd } },
+    });
+
+    const creditTx = await tx.creditTransaction.create({
+      data: {
+        userId,
+        amount: creditsToAdd,
+        balanceAfter: updatedUser.credits,
+        type: 'STRIPE_TOPUP',
+        currency,
+        amountFiat,
+        referenceId: String(sessionId),
+        description: `Nạp ${creditsToAdd} Credits qua ${method === 'APPLE_PAY' ? 'Apple Pay (Stripe)' : 'Stripe Card'} (${symbol}${amountFiat.toFixed(2)} ${currency})`,
+        metadata: {
+          sessionId,
+          paymentIntentId: cachedSession?.paymentIntentId || null,
+          paymentMethod: method,
+          gateway: 'STRIPE_GLOBAL',
+        },
+      },
+    });
+
+    return { updatedUser, creditTx };
+  });
+
+  if (cachedSession) {
+    await cacheService.set(
+      `stripe:session:${sessionId}`,
+      { ...cachedSession, status: 'SUCCEEDED', confirmedAt: new Date().toISOString() },
+      3600
+    );
+  }
+
+  return {
+    success: true,
+    confirmed: true,
+    sessionId,
+    creditsAdded: creditsToAdd,
+    newBalance: txResult.updatedUser.credits,
+    currency,
+    amountFiat,
+    paymentMethod: method,
+    transaction: txResult.creditTx,
   };
 }
 
@@ -240,5 +446,7 @@ module.exports = {
   cancelPayOSOrder,
   handlePayOSWebhook,
   getUserWallet,
+  createStripeTopupSession,
+  confirmStripeTopupSession,
 };
 

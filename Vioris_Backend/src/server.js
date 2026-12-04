@@ -124,6 +124,7 @@ if (require.main === module) {
     console.log(`   - Fair-Meet OSRM: POST http://localhost:${PORT}/api/v1/fair-meet/calculate`);
     console.log(`   - Book Meetup   : POST http://localhost:${PORT}/api/v1/fair-meet/book-meetup`);
     console.log(`   - PayOS Wallet  : POST http://localhost:${PORT}/api/v1/wallet/payos/create`);
+    console.log(`   - Stripe Global : POST http://localhost:${PORT}/api/v1/wallet/stripe/create`);
   });
 
   const gracefulShutdown = async () => {

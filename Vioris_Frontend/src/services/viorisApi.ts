@@ -406,6 +406,63 @@ export async function createPayOSTopupOrder(params: {
   };
 }
 
+export async function processStripeGlobalTopup(params: {
+  userId?: string;
+  credits: number;
+  amountFiat: number;
+  currency: 'USD' | 'GBP';
+  paymentMethod?: 'STRIPE_CARD' | 'APPLE_PAY';
+}): Promise<{ fromBackend: boolean; sessionId: string; newBalance?: number }> {
+  const { userId, credits, amountFiat, currency, paymentMethod = 'STRIPE_CARD' } = params;
+  if (userId) {
+    try {
+      const createRes = await fetchWithTimeout(
+        apiUrl('/api/v1/wallet/stripe/create'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, credits, amountFiat, currency, paymentMethod }),
+        },
+        4000
+      );
+      if (createRes.ok) {
+        const createData = await createRes.json();
+        const sessionId = createData?.payment?.sessionId;
+        if (sessionId && !createData?.backendOffline) {
+          const confirmRes = await fetchWithTimeout(
+            apiUrl('/api/v1/wallet/stripe/confirm'),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId, userId, credits, amountFiat, currency, paymentMethod }),
+            },
+            4000
+          );
+          if (confirmRes.ok) {
+            const confirmData = await confirmRes.json();
+            if (confirmData?.success) {
+              return {
+                fromBackend: true,
+                sessionId,
+                newBalance:
+                  confirmData.newBalance !== undefined
+                    ? Number(confirmData.newBalance)
+                    : undefined,
+              };
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback cleanly to local preview mode when backend is offline
+    }
+  }
+  return {
+    fromBackend: false,
+    sessionId: `st_${Date.now().toString().slice(-6)}`,
+  };
+}
+
 function buildSyntheticRoutesAroundHub(
   friends: FriendParticipant[],
   hub: {
@@ -496,11 +553,16 @@ export async function resolveFairMeetRoutes(
 
       if (res.ok) {
         const data = await res.json();
+        const hasFullGeometry =
+          Array.isArray(data?.routes) &&
+          data.routes.length > 0 &&
+          Boolean(data.routes[0]?.origin && data.routes[0]?.geometry?.coordinates?.length);
+
         if (
           data?.success &&
           !data?.backendOffline &&
-          Array.isArray(data?.routes) &&
-          data?.bestCafe
+          data?.bestCafe &&
+          hasFullGeometry
         ) {
           return {
             source: 'VIORIS_BACKEND',
@@ -524,6 +586,23 @@ export async function resolveFairMeetRoutes(
               },
             },
             routes: data.routes,
+          };
+        }
+
+        // Privacy-hardened backend returns Safe Hub bestCafe + estimates without private origins
+        if (data?.success && !data?.backendOffline && data?.bestCafe) {
+          overrideHub = {
+            id: String(data.bestCafe.id),
+            backendId: String(data.bestCafe.id),
+            countryCode: (String(data.bestCafe.countryCode || 'VN') as RegionCode) || 'VN',
+            city: String(data.bestCafe.city || 'Ho Chi Minh'),
+            district: String(data.bestCafe.district || ''),
+            name: String(data.bestCafe.name),
+            address: String(data.bestCafe.address || ''),
+            latitude: Number(data.bestCafe.latitude),
+            longitude: Number(data.bestCafe.longitude),
+            rating: Number(data.bestCafe.rating || 4.8),
+            parkingNote: String(data.bestCafe.securityNote || data.bestCafe.openHours || ''),
           };
         }
       }
@@ -653,11 +732,13 @@ export async function bookFairMeetWithEscrowApi(params: {
         const data = await res.json();
         if (data?.success && !data?.backendOffline) {
           const fairMeet = await resolveFairMeetRoutes(friends, hub);
+          const resolvedBalance =
+            data.escrow?.buyerRemainingCredits ?? data.buyerNewBalance;
           return {
             fromBackend: true,
             bookingId: data.booking?.id,
             buyerNewBalance:
-              data.buyerNewBalance !== undefined ? Number(data.buyerNewBalance) : undefined,
+              resolvedBalance !== undefined ? Number(resolvedBalance) : undefined,
             fairMeet: { ...fairMeet, source: 'VIORIS_BACKEND' },
           };
         }

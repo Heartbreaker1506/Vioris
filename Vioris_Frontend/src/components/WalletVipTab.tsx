@@ -13,7 +13,7 @@ import {
   Volume2,
   Wallet,
 } from 'lucide-react';
-import { createPayOSTopupOrder } from '../services/viorisApi';
+import { createPayOSTopupOrder, processStripeGlobalTopup } from '../services/viorisApi';
 import type {
   EscrowTransactionEntry,
   PayOSOrderResult,
@@ -176,8 +176,14 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
     const useGbp = region === 'UK';
     const amountFiat = useGbp ? pack.gbp : pack.usd;
     const currency = useGbp ? 'GBP' : 'USD';
-    const ref = `st_${Date.now().toString().slice(-6)}`;
-    onAddCredits(pack.credits, 'STRIPE_TOPUP', amountFiat, currency, ref);
+    const stripeRes = await processStripeGlobalTopup({
+      userId: wallet.source === 'VIORIS_BACKEND' ? wallet.userId : undefined,
+      credits: pack.credits,
+      amountFiat,
+      currency,
+      paymentMethod: 'STRIPE_CARD',
+    });
+    onAddCredits(pack.credits, 'STRIPE_TOPUP', amountFiat, currency, stripeRes.sessionId);
     showToast(
       `+${pack.credits} CR · Stripe ${useGbp ? `£${amountFiat}` : `$${amountFiat}`}`
     );
