@@ -24,7 +24,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 20.11,
     "priceGbp": 15.39,
     "condition": "Check Card / Seal túi",
-    "imageUrl": "/images/labubu-macaron.jpg",
+    "imageUrl": "./images/labubu-macaron.jpg",
     "verified": true
   },
   {
@@ -48,7 +48,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 95,
     "priceGbp": 72.73,
     "condition": "Check Card / Seal túi",
-    "imageUrl": "/images/labubu-macaron.jpg",
+    "imageUrl": "./images/labubu-macaron.jpg",
     "verified": true
   },
   {
@@ -72,7 +72,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 106.33,
     "priceGbp": 81.4,
     "condition": "New Full Seal",
-    "imageUrl": "/images/labubu-macaron.jpg",
+    "imageUrl": "./images/labubu-macaron.jpg",
     "verified": true
   },
   {
@@ -96,7 +96,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 88.83,
     "priceGbp": 68,
     "condition": "Check Card / Mint",
-    "imageUrl": "/images/labubu-energy.jpg",
+    "imageUrl": "./images/labubu-energy.jpg",
     "verified": true
   },
   {
@@ -120,7 +120,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 115,
     "priceGbp": 88.04,
     "condition": "New Full Seal",
-    "imageUrl": "/images/labubu-macaron.jpg",
+    "imageUrl": "./images/labubu-macaron.jpg",
     "verified": true
   },
   {
@@ -144,7 +144,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 201.06,
     "priceGbp": 153.92,
     "condition": "Like New 99% Fullbox",
-    "imageUrl": "/images/labubu-energy.jpg",
+    "imageUrl": "./images/labubu-energy.jpg",
     "verified": true
   },
   {
@@ -168,7 +168,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 280.84,
     "priceGbp": 215,
     "condition": "New Full Seal",
-    "imageUrl": "/images/labubu-energy.jpg",
+    "imageUrl": "./images/labubu-energy.jpg",
     "verified": true
   },
   {
@@ -192,7 +192,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 79.27,
     "priceGbp": 60.68,
     "condition": "New Full Seal",
-    "imageUrl": "/images/labubu-macaron.jpg",
+    "imageUrl": "./images/labubu-macaron.jpg",
     "verified": true
   },
   {
@@ -218,7 +218,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 25.13,
     "priceGbp": 19.24,
     "condition": "Check Card / Seal túi",
-    "imageUrl": "/images/crybaby-plush.jpg",
+    "imageUrl": "./images/crybaby-plush.jpg",
     "verified": true
   },
   {
@@ -244,7 +244,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 110,
     "priceGbp": 84.21,
     "condition": "Check Card / Mint",
-    "imageUrl": "/images/crybaby-plush.jpg",
+    "imageUrl": "./images/crybaby-plush.jpg",
     "verified": true
   },
   {
@@ -270,7 +270,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 28.74,
     "priceGbp": 22,
     "condition": "Check Card / Seal túi",
-    "imageUrl": "/images/crybaby-plush.jpg",
+    "imageUrl": "./images/crybaby-plush.jpg",
     "verified": true
   },
   {
@@ -294,7 +294,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 22.62,
     "priceGbp": 17.32,
     "condition": "New Full Seal",
-    "imageUrl": "/images/crybaby-plush.jpg",
+    "imageUrl": "./images/crybaby-plush.jpg",
     "verified": true
   },
   {
@@ -320,7 +320,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 36.73,
     "priceGbp": 28.12,
     "condition": "Unseal / Fullbox 99%",
-    "imageUrl": "/images/baby-three.jpg",
+    "imageUrl": "./images/baby-three.jpg",
     "verified": true
   },
   {
@@ -346,7 +346,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 28,
     "priceGbp": 21.44,
     "condition": "Check Card / Seal túi",
-    "imageUrl": "/images/skullpanda-figure.jpg",
+    "imageUrl": "./images/skullpanda-figure.jpg",
     "verified": true
   },
   {
@@ -370,7 +370,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 123.73,
     "priceGbp": 94.72,
     "condition": "E-Ticket Chính Chủ",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   },
   {
@@ -394,7 +394,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 201.06,
     "priceGbp": 153.92,
     "condition": "E-Ticket Chính Chủ",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   },
   {
@@ -418,7 +418,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 480,
     "priceGbp": 367.46,
     "condition": "Ticketmaster Transfer",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   },
   {
@@ -442,7 +442,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 185,
     "priceGbp": 141.63,
     "condition": "Ticketmaster Transfer",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   },
   {
@@ -466,7 +466,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 202.47,
     "priceGbp": 155,
     "condition": "AXS / O2 App Transfer",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   },
   {
@@ -490,7 +490,7 @@ export const C2C_LISTINGS: C2CListing[] = [
     "priceUsd": 254.72,
     "priceGbp": 195,
     "condition": "Ticketmaster UK Transfer",
-    "imageUrl": "/images/concert-vip-ticket.jpg",
+    "imageUrl": "./images/concert-vip-ticket.jpg",
     "verified": true
   }
 ];

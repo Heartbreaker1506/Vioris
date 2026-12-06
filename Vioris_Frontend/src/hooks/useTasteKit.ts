@@ -130,7 +130,7 @@ export function useTasteDiagram(
       .then(({ dg }) => {
         if (cancelled || !ref.current) return;
         const parsed = JSON.parse(specJson);
-        instance = dg.mount(ref.current, parsed, { iconBase: '/assets/icons/' });
+        instance = dg.mount(ref.current, parsed, { iconBase: './assets/icons/' });
       })
       .catch(() => {
         // Non-fatal fallback

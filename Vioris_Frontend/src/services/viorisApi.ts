@@ -190,9 +190,9 @@ export async function fetchWalletProfile(userId?: string): Promise<WalletProfile
 
 function inferImageFromTarget(category: string, name: string): string {
   const low = `${category} ${name}`.toLowerCase();
-  if (low.includes('crybaby')) return '/images/crybaby-plush.jpg';
-  if (low.includes('baby three')) return '/images/baby-three.jpg';
-  if (low.includes('skullpanda')) return '/images/skullpanda-figure.jpg';
+  if (low.includes('crybaby')) return './images/crybaby-plush.jpg';
+  if (low.includes('baby three')) return './images/baby-three.jpg';
+  if (low.includes('skullpanda')) return './images/skullpanda-figure.jpg';
   if (
     low.includes('concert') ||
     low.includes('atsh') ||
@@ -201,12 +201,12 @@ function inferImageFromTarget(category: string, name: string): string {
     low.includes('melon') ||
     low.includes('ticketbox')
   ) {
-    return '/images/concert-vip-ticket.jpg';
+    return './images/concert-vip-ticket.jpg';
   }
   if (low.includes('energy') || low.includes('zimomo') || low.includes('fortune')) {
-    return '/images/labubu-energy.jpg';
+    return './images/labubu-energy.jpg';
   }
-  return '/images/labubu-macaron.jpg';
+  return './images/labubu-macaron.jpg';
 }
 
 const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
@@ -225,7 +225,7 @@ const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
     resalePriceVnd: 6588000,
     profitVnd: 1352000,
     roiPct: 26,
-    imageUrl: '/images/concert-vip-ticket.jpg',
+    imageUrl: './images/concert-vip-ticket.jpg',
     status: 'LIVE_DROP',
     countdownSec: 0,
     stockLabel: 12,
@@ -246,7 +246,7 @@ const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
     resalePriceVnd: 13500000,
     profitVnd: 1086000,
     roiPct: 9,
-    imageUrl: '/images/concert-vip-ticket.jpg',
+    imageUrl: './images/concert-vip-ticket.jpg',
     status: 'LIVE_DROP',
     countdownSec: 0,
     stockLabel: 4,
@@ -267,7 +267,7 @@ const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
     resalePriceVnd: 5200000,
     profitVnd: 415000,
     roiPct: 9,
-    imageUrl: '/images/concert-vip-ticket.jpg',
+    imageUrl: './images/concert-vip-ticket.jpg',
     status: 'LIVE_DROP',
     countdownSec: 0,
     stockLabel: 8,
@@ -288,7 +288,7 @@ const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
     resalePriceVnd: 4800000,
     profitVnd: 1050000,
     roiPct: 28,
-    imageUrl: '/images/concert-vip-ticket.jpg',
+    imageUrl: './images/concert-vip-ticket.jpg',
     status: 'UPCOMING_DROP',
     countdownSec: 1840,
     stockLabel: 0,

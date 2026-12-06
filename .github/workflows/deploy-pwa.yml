@@ -1,0 +1,57 @@
+name: Deploy Vioris PWA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Vioris_Frontend/**'
+      - '.github/workflows/deploy-pwa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Vioris_Frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: Vioris_Frontend/package-lock.json
+
+      - name: Install dependencies & build portable PWA
+        run: |
+          npm ci
+          npm run build
+          cp dist/index.html dist/404.html
+
+      - name: Upload PWA Dist Zip Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vioris-pwa-dist
+          path: Vioris_Frontend/dist
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: Vioris_Frontend/dist
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

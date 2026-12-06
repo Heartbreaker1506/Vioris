@@ -675,9 +675,11 @@ export function App() {
     method: 'PAYOS_TOPUP' | 'STRIPE_TOPUP',
     amountFiat: number,
     currency: 'VND' | 'USD' | 'GBP',
-    orderRef?: string
+    orderRef?: string,
+    exactNewBalance?: number
   ) => {
-    const nextBalance = walletProfile.credits + credits;
+    const nextBalance =
+      exactNewBalance !== undefined ? exactNewBalance : walletProfile.credits + credits;
     setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
     setTransactions((prev) => [
       {

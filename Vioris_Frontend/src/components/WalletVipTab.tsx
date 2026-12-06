@@ -35,7 +35,8 @@ interface WalletVipTabProps {
     method: 'PAYOS_TOPUP' | 'STRIPE_TOPUP',
     amountFiat: number,
     currency: 'VND' | 'USD' | 'GBP',
-    orderRef?: string
+    orderRef?: string,
+    exactNewBalance?: number
   ) => void;
   onActivateVip: () => boolean;
   onTrigger2AmAlarm: () => void;
@@ -197,7 +198,14 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
       currency,
       paymentMethod: 'STRIPE_CARD',
     });
-    onAddCredits(pack.credits, 'STRIPE_TOPUP', amountFiat, currency, stripeRes.sessionId);
+    onAddCredits(
+      pack.credits,
+      'STRIPE_TOPUP',
+      amountFiat,
+      currency,
+      stripeRes.sessionId,
+      stripeRes.newBalance
+    );
     showToast(
       `+${pack.credits} CR · Stripe ${useGbp ? `£${amountFiat}` : `$${amountFiat}`}`
     );
