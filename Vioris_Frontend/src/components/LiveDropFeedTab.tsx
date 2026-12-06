@@ -6,9 +6,11 @@ import {
   ExternalLink,
   Layers,
   Lock,
+  Radio,
   Search,
   ShieldCheck,
   Vibrate,
+  Wallet,
   X,
   Zap,
 } from 'lucide-react';
@@ -32,8 +34,16 @@ interface LiveDropFeedTabProps {
   drops: DropCatalogItem[];
   feedSource: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT';
   queuedSlots: QueuedSlotEntry[];
-  onReserveAutoTrackSlot: (item: DropCatalogItem) => QueuedSlotEntry;
+  walletCredits: number;
+  isScanningConcerts?: boolean;
+  onScanConcerts: () => Promise<number>;
+  onReserveAutoTrackSlot: (item: DropCatalogItem) => Promise<{
+    ok: boolean;
+    slot?: QueuedSlotEntry;
+    error?: string;
+  }>;
   onGoToSmartQueue: (skuId: string) => void;
+  onGoToWallet?: () => void;
 }
 
 function formatCountdown(totalSec: number): string {
@@ -52,8 +62,12 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
   drops,
   feedSource,
   queuedSlots,
+  walletCredits,
+  isScanningConcerts = false,
+  onScanConcerts,
   onReserveAutoTrackSlot,
   onGoToSmartQueue,
+  onGoToWallet,
 }) => {
   const { t, i18n } = useTranslation();
   const featuredRef = useRef<HTMLElement | null>(null);
@@ -63,6 +77,9 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [tickOffset, setTickOffset] = useState(0);
   const [isJolting, setIsJolting] = useState(false);
+  const [reservingId, setReservingId] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [scanToast, setScanToast] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     item: DropCatalogItem;
     slot: QueuedSlotEntry;
@@ -109,12 +126,43 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
   }, [drops, category, statusFilter, searchQuery]);
 
   const handleReserveSlot = async (item: DropCatalogItem) => {
+    const existing = queuedSlots.find((s) => s.skuId === item.id);
+    if (existing) {
+      void triggerLightTap();
+      setConfirmState({ item, slot: existing });
+      return;
+    }
+
+    if (walletCredits < 30) {
+      void triggerLightTap();
+      setErrorBanner(t('feed.ctaInsufficient'));
+      window.setTimeout(() => setErrorBanner(null), 3200);
+      return;
+    }
+
+    setReservingId(item.id);
     setIsJolting(true);
     const report = await triggerCheckoutImpact();
     setHapticReport(report);
-    const slot = onReserveAutoTrackSlot(item);
-    setConfirmState({ item, slot });
+
+    const res = await onReserveAutoTrackSlot(item);
+    setReservingId(null);
     window.setTimeout(() => setIsJolting(false), 360);
+
+    if (res.ok && res.slot) {
+      setErrorBanner(null);
+      setConfirmState({ item, slot: res.slot });
+    } else if (res.error) {
+      setErrorBanner(res.error);
+      window.setTimeout(() => setErrorBanner(null), 3500);
+    }
+  };
+
+  const handleScanConcertsClick = async () => {
+    void triggerLightTap();
+    const count = await onScanConcerts();
+    setScanToast(t('scanner.scanConcertsDone', { count }));
+    window.setTimeout(() => setScanToast(null), 3200);
   };
 
   const isVi = i18n.language === 'vi';
@@ -137,7 +185,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
         <div className="flex items-center justify-between gap-1.5 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5">
           <p className="flex min-w-0 items-center gap-1.5 font-mono text-[9.5px] font-medium tracking-tight text-zinc-200">
             <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
-            <span className="truncate">{t('scanner.status')}</span>
+            <span>{t('scanner.status')}</span>
           </p>
           <span
             className={`shrink-0 rounded-[5px] border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
@@ -244,6 +292,49 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
             })}
           </div>
         </div>
+
+        {category === 'CONCERT_TICKETS' && (
+          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#F59E0B]/30 bg-[#111114] px-2.5 py-1.5">
+            <span className="font-mono text-[10px] font-medium text-zinc-300">
+              Ticketbox · Melon Radar
+            </span>
+            <button
+              type="button"
+              disabled={isScanningConcerts}
+              onClick={() => void handleScanConcertsClick()}
+              className="btn flex min-h-[28px] shrink-0 items-center gap-1.5 rounded-[8px] border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-2.5 font-mono text-[10px] font-semibold text-[#F59E0B]"
+            >
+              <Radio className={`h-3 w-3 ${isScanningConcerts ? 'animate-spin' : ''}`} />
+              <span>
+                {isScanningConcerts
+                  ? t('scanner.scanningConcerts')
+                  : t('scanner.scanConcertsBtn')}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {(scanToast || errorBanner) && (
+          <div
+            className={`flex items-center justify-between gap-2 rounded-[10px] border px-2.5 py-1.5 font-sans text-[11px] font-semibold ${
+              errorBanner
+                ? 'border-red-500/45 bg-red-500/10 text-red-300'
+                : 'border-[#10B981]/45 bg-[#10B981]/10 text-[#10B981]'
+            }`}
+          >
+            <span>{errorBanner ?? scanToast}</span>
+            {errorBanner && onGoToWallet && (
+              <button
+                type="button"
+                onClick={onGoToWallet}
+                className="flex shrink-0 items-center gap-1 rounded-[7px] bg-[#F59E0B] px-2 py-0.5 font-mono text-[10px] font-bold text-[#09090B]"
+              >
+                <Wallet className="h-3 w-3" />
+                <span>+ CR</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Scrollable Bento Product Feed */}
@@ -279,8 +370,8 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
 
                   <div className="v-span-8 col-span-8 flex min-w-0 flex-col justify-between py-0.5">
                     <div>
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
                           {item.brand}
                         </span>
 
@@ -297,16 +388,16 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                         )}
                       </div>
 
-                      <h2 className="mt-1 line-clamp-2 font-display text-[14.5px] font-semibold leading-snug tracking-[-0.02em] text-[#F4F4F5]">
+                      <h2 className="mt-1 font-display text-[14px] font-semibold leading-snug tracking-[-0.02em] text-[#F4F4F5]">
                         {title}
                       </h2>
                     </div>
 
                     {/* Prominent Real SKU Code Badge + Real Remaining Stock Count */}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
-                      <span className="inline-flex max-w-full items-center gap-1 rounded-[6px] border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-semibold text-zinc-200">
+                      <span className="inline-flex flex-wrap items-center gap-1 rounded-[6px] border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-semibold text-zinc-200">
                         <span className="text-zinc-500">{t('feed.skuLabel')}</span>
-                        <span className="truncate text-[#F59E0B]">{item.skuCode}</span>
+                        <span className="break-all text-[#F59E0B]">{item.skuCode}</span>
                       </span>
 
                       {isLive ? (
@@ -369,24 +460,29 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                   </div>
                 </div>
 
-                {/* Action Footer: Reserve Auto-Track Slot into Smart Queue (Tab 2) */}
+                {/* Action Footer: Reserve Auto-Track Slot into Smart Queue (Tab 2) (-30 CR) */}
                 <div className="border-t border-zinc-800 bg-[#09090B] p-2.5">
                   {isLive ? (
                     <button
                       type="button"
+                      disabled={reservingId === item.id}
                       onClick={() => void handleReserveSlot(item)}
-                      className={`btn flex h-[50px] w-full items-center justify-between rounded-[12px] border px-3.5 transition ${
+                      className={`btn whitespace-normal flex min-h-[54px] w-full items-center justify-between gap-2 rounded-[12px] border px-3 py-2 transition ${
                         queuedSlot
                           ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
-                          : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
+                          : walletCredits < 30
+                            ? 'border-zinc-700 bg-[#18181C] text-zinc-300'
+                            : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B] shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2">
                         <span
                           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] ${
                             queuedSlot
                               ? 'bg-[#10B981] text-[#09090B]'
-                              : 'bg-[#09090B] text-[#F59E0B]'
+                              : walletCredits < 30
+                                ? 'bg-zinc-800 text-[#F59E0B]'
+                                : 'bg-[#09090B] text-[#F59E0B]'
                           }`}
                         >
                           {queuedSlot ? (
@@ -396,48 +492,57 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                           )}
                         </span>
                         <span className="min-w-0 text-left">
-                          <span className="block truncate font-display text-[13px] font-bold tracking-[-0.01em]">
+                          <span className="block font-display text-[12.5px] font-bold leading-tight tracking-[-0.01em]">
                             {queuedSlot
                               ? t('feed.ctaSlotActive', { rank: queuedSlot.rank })
-                              : t('feed.ctaReserveSlot')}
+                              : walletCredits < 30
+                                ? t('feed.ctaInsufficient')
+                                : t('feed.ctaReserveSlot')}
                           </span>
                           <span
-                            className={`block truncate font-mono text-[10px] font-medium ${
-                              queuedSlot ? 'text-[#10B981]/90' : 'text-[#09090B]/80'
+                            className={`mt-0.5 block font-mono text-[9.5px] font-medium leading-tight ${
+                              queuedSlot
+                                ? 'text-[#10B981]/90'
+                                : walletCredits < 30
+                                  ? 'text-zinc-400'
+                                  : 'text-[#09090B]/80'
                             }`}
                           >
-                            {item.skuCode} · {t('feed.ctaReserveSub')}
+                            {t('feed.ctaReserveSub')}
                           </span>
                         </span>
                       </span>
 
-                      <span className="tnum shrink-0 rounded-[8px] bg-[#09090B] px-2.5 py-1 font-mono text-[11px] font-bold text-[#10B981]">
+                      <span className="tnum shrink-0 rounded-[8px] bg-[#09090B] px-2 py-1 font-mono text-[10.5px] font-bold text-[#10B981]">
                         {formatRegionPrice(item.profitVnd, region, true)}
                       </span>
                     </button>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex shrink-0 items-center gap-1.5 rounded-[10px] border border-zinc-800 bg-[#111114] px-2.5 py-2">
+                      <div className="flex shrink-0 items-center gap-1 rounded-[10px] border border-zinc-800 bg-[#111114] px-2 py-2">
                         <Clock className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
-                        <span className="tnum whitespace-nowrap font-mono text-[11px] font-semibold text-zinc-200">
+                        <span className="tnum whitespace-nowrap font-mono text-[10.5px] font-semibold text-zinc-200">
                           {t('feed.opensIn', { time: formatCountdown(liveRemainingSec) })}
                         </span>
                       </div>
 
                       <button
                         type="button"
+                        disabled={reservingId === item.id}
                         onClick={() => void handleReserveSlot(item)}
-                        className={`btn flex h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 font-display text-[11.5px] font-bold transition ${
+                        className={`btn flex min-h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] border px-2.5 font-display text-[11.5px] font-bold transition ${
                           queuedSlot
                             ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
                             : 'border-zinc-700 bg-[#18181C] text-[#F4F4F5] hover:border-[#F59E0B]'
                         }`}
                       >
-                        <Layers className="h-3.5 w-3.5 text-[#F59E0B]" />
-                        <span>
+                        <Layers className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                        <span className="whitespace-nowrap">
                           {queuedSlot
                             ? t('feed.ctaSlotActive', { rank: queuedSlot.rank })
-                            : t('feed.ctaReserveSlot')}
+                            : walletCredits < 30
+                              ? t('feed.ctaInsufficient')
+                              : t('feed.ctaReserveSlot')}
                         </span>
                       </button>
                     </div>
@@ -467,7 +572,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                   <p className="font-mono text-[11px] font-medium text-[#10B981]">
                     {t('slotPopup.title')}
                   </p>
-                  <h3 className="truncate font-display text-[14.5px] font-semibold tracking-[-0.02em] text-[#F4F4F5]">
+                  <h3 className="font-display text-[14px] font-semibold leading-snug tracking-[-0.02em] text-[#F4F4F5]">
                     {isVi ? confirmState.item.nameVi : confirmState.item.nameEn}
                   </h3>
                   <p className="mt-0.5 font-mono text-[10px] text-zinc-400">
@@ -495,7 +600,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
               </div>
               <div className="v-span-4 p-3">
                 <p className="font-sans text-[10px] text-zinc-400">{t('slotPopup.stockLeft')}</p>
-                <p className="tnum mt-1 whitespace-nowrap text-[11px] font-bold text-[#10B981]">
+                <p className="tnum mt-1 font-mono text-[11px] font-bold text-[#10B981]">
                   {confirmState.item.stockLabel > 0
                     ? t('feed.stockRemaining', { count: confirmState.item.stockLabel })
                     : '0'}
@@ -510,7 +615,16 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
             </div>
 
             <div className="space-y-2.5 p-4">
-              {/* 100% Insurance + Cart Capture Status Gate */}
+              {/* Escrow Deducted + 100% Insurance + Cart Capture Status Gate */}
+              <div className="flex items-center gap-2 rounded-[10px] border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-3 py-2 text-[11.5px] font-semibold text-[#F59E0B]">
+                <Wallet className="h-4 w-4 shrink-0" />
+                <span>
+                  {t('slotPopup.escrowDeducted', {
+                    cost: activeModalSlot.stakedCredits,
+                  })}
+                </span>
+              </div>
+
               <div className="flex items-center gap-2 rounded-[10px] border border-[#10B981]/35 bg-[#10B981]/10 px-3 py-2 text-[11.5px] font-medium text-[#10B981]">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <span>{t('slotPopup.insurance')}</span>
@@ -537,7 +651,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                     <Vibrate className="h-3.5 w-3.5" />
                     <span>{hapticReport.mode}</span>
                   </span>
-                  <span className="min-w-0 truncate text-right text-zinc-400">
+                  <span className="min-w-0 text-right leading-tight text-zinc-400">
                     {hapticReport.pattern}
                   </span>
                 </div>

@@ -4,6 +4,7 @@ export type RegionCode = 'US' | 'UK' | 'VN';
 export type CurrencyCode = 'USD' | 'GBP' | 'VND';
 export type DropCategory = 'ALL' | 'ART_TOYS' | 'CONCERT_TICKETS';
 export type DropStatusFilter = 'ALL' | 'LIVE_DROP' | 'UPCOMING_DROP';
+export type DemoPreset = 'BUYER_VN' | 'SELLER_VN' | 'BUYER_US' | 'SELLER_UK';
 
 export interface DropCatalogItem {
   id: string;
@@ -41,6 +42,17 @@ export interface SafeExchangeHub {
   rating: number;
   parkingNote: string;
   googlePlaceId?: string;
+  googleMapsUrl?: string;
+}
+
+export interface DistrictOption {
+  id: string;
+  countryCode: RegionCode;
+  city: string;
+  labelVi: string;
+  labelEn: string;
+  latitude: number;
+  longitude: number;
 }
 
 export interface C2CListing {
@@ -73,7 +85,9 @@ export interface C2CListing {
 }
 
 export interface QueuedSlotEntry {
+  queueId?: string;
   skuId: string;
+  targetBackendId?: string;
   skuCode: string;
   nameVi: string;
   nameEn: string;
@@ -95,7 +109,9 @@ export interface EscrowTransactionEntry {
     | 'STRIPE_TOPUP'
     | 'MEETUP_ESCROW_LOCK'
     | 'MEETUP_ESCROW_RELEASE'
+    | 'MEETUP_ESCROW_FORFEIT'
     | 'STAKE_QUEUE'
+    | 'FAIR_MEET_BOOST'
     | 'REFUND'
     | 'BONUS';
   amount: number;
@@ -113,6 +129,8 @@ export interface WalletProfile {
   email: string;
   tier: 'FREE' | 'VIP' | 'PRO';
   credits: number;
+  countryCode?: RegionCode;
+  preferredCurrency?: CurrencyCode;
   source: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT';
   transactions: EscrowTransactionEntry[];
 }
@@ -132,70 +150,16 @@ export interface PayOSOrderResult {
   };
 }
 
-export type PopmartBoxStatus = 'AVAILABLE' | 'RESERVED' | 'BOUGHT';
-
-export interface PopmartBoxSlot {
-  boxNo: string;
-  slotIndex: number;
-  state: 0 | 1 | 2;
-  status: PopmartBoxStatus;
-  reservationUrl: string;
-}
-
-export interface PopmartDropItem {
-  id: string;
-  setId: number;
-  skuId: string;
-  name: string;
-  shortName: string;
-  series: string;
-  imageUrl: string;
-  retailPriceVnd: number;
-  resalePriceVnd: number;
-  estimatedProfitVnd: number;
-  retailUsd: number;
-  stockStatus: 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
-  availableBoxes: number;
-  totalBoxes: number;
-  httpStatus: number;
-  latencyMs: number;
-  tlsProfile: string;
-  targetUrl: string;
-  boxes: PopmartBoxSlot[];
-  radarBlip: {
-    angleDeg: number;
-    distancePct: number;
-    label: string;
-  };
-}
-
-export interface FriendParticipant {
-  id: string;
-  name: string;
-  shortName: string;
-  district: string;
-  avatarCode: string;
-  latitude: number;
-  longitude: number;
-}
-
-export interface GeoJsonLineString {
-  type: 'LineString';
-  coordinates: [number, number][];
-}
-
-export interface FairMeetRoute {
+export interface MeetupPartyEstimate {
+  role: 'SELLER' | 'BUYER';
   participantId: string;
   participantName: string;
-  origin: {
-    latitude: number;
-    longitude: number;
-  };
+  publicDistrict: string;
+  avatarCode: string;
   durationSec: number;
   durationMin: number;
   distanceMeters: number;
   distanceKm: number;
-  geometry: GeoJsonLineString;
 }
 
 export interface PartnerVenue {
@@ -204,11 +168,14 @@ export interface PartnerVenue {
   brand: string;
   address: string;
   district: string;
+  city?: string;
+  countryCode?: RegionCode;
   latitude: number;
   longitude: number;
   rating: number;
   priceRange?: string;
   openHours?: string;
+  googleMapsUrl?: string;
   fairnessMetrics: {
     fairnessScore: number;
     meanDurationMin: number;
@@ -219,7 +186,72 @@ export interface PartnerVenue {
 
 export interface FairMeetCalculation {
   source: 'VIORIS_BACKEND' | 'OSRM_PUBLIC_LIVE' | 'PRESET_STREET_CACHE';
+  privacyProtected: boolean;
   bestCafe: PartnerVenue;
-  routes: FairMeetRoute[];
+  parties: MeetupPartyEstimate[];
   computedInMs: number;
+}
+
+export interface MeetupBookingRecord {
+  id: string;
+  fromBackend: boolean;
+  listingId: string;
+  listingTitle: string;
+  skuCode: string;
+  escrowStatus: 'LOCKED_BOTH' | 'COMPLETED_RELEASED' | 'NO_SHOW_FORFEITED';
+  depositCreditsEach: number;
+  venueName: string;
+  venueDistrict: string;
+  venueAddress: string;
+  venueLat: number;
+  venueLng: number;
+  googleMapsUrl: string;
+  fairnessScore: number;
+  scheduledAt: string;
+  parties: MeetupPartyEstimate[];
+}
+
+export interface CreateTradePayload {
+  sellerId?: string;
+  targetId?: string;
+  title: string;
+  description: string;
+  listingType: 'SELL' | 'TRADE' | 'BOTH';
+  condition: 'SEALED' | 'OPENED_BOX' | 'TICKET_TRANSFER';
+  price: number;
+  currency: CurrencyCode;
+  countryCode: RegionCode;
+  districtLabel: string;
+  city: string;
+  skuCode: string;
+  wantedNote?: string;
+  meetupLat: number;
+  meetupLng: number;
+}
+
+// Legacy compatibility types (kept minimal if referenced)
+export interface GeoJsonLineString {
+  type: 'LineString';
+  coordinates: [number, number][];
+}
+
+export interface FairMeetRoute {
+  participantId: string;
+  participantName: string;
+  origin: { latitude: number; longitude: number };
+  durationSec: number;
+  durationMin: number;
+  distanceMeters: number;
+  distanceKm: number;
+  geometry: GeoJsonLineString;
+}
+
+export interface FriendParticipant {
+  id: string;
+  name: string;
+  shortName: string;
+  district: string;
+  avatarCode: string;
+  latitude: number;
+  longitude: number;
 }

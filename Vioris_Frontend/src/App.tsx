@@ -20,17 +20,27 @@ import { CATALOG_50_SKUS } from './data/catalogSkus';
 import { VERIFIED_SAFE_HUBS } from './data/safeExchangeHubs';
 import {
   bookFairMeetWithEscrowApi,
+  cancelSmartQueueApi,
+  confirmMeetupBookingApi,
+  createC2CListingApi,
+  demoLoginApi,
   fetchC2CListings,
   fetchLiveDropFeed,
   fetchPartnerVenues,
+  fetchUserSmartQueuesApi,
   fetchWalletProfile,
+  joinSmartQueueApi,
+  reportMeetupNoShowApi,
+  scanAllConcertsApi,
 } from './services/viorisApi';
 import type {
   C2CListing,
+  CreateTradePayload,
+  DemoPreset,
   DropCatalogItem,
   EscrowTransactionEntry,
   FairMeetCalculation,
-  FriendParticipant,
+  MeetupBookingRecord,
   QueuedSlotEntry,
   RegionCode,
   SafeExchangeHub,
@@ -51,42 +61,43 @@ const INITIAL_ESCROW_HISTORY: EscrowTransactionEntry[] = [
     balanceAfter: 500,
     currency: 'VND',
     amountFiat: 500000,
-    description: 'Khởi tạo ví VIP Collector (No-Win No-Fee Protected)',
-    createdAt: new Date(Date.now() - 3600_000 * 5).toISOString(),
-  },
-  {
-    id: 'tx-init-2',
-    type: 'STAKE_QUEUE',
-    amount: -50,
-    balanceAfter: 450,
-    currency: 'VND',
-    description: 'Smart Queue Priority Slot · PM-675-MAC-SEC (Rank #2)',
-    createdAt: new Date(Date.now() - 3600_000 * 2).toISOString(),
-  },
-  {
-    id: 'tx-init-3',
-    type: 'REFUND',
-    amount: 50,
-    balanceAfter: 500,
-    currency: 'VND',
-    description: 'Hoàn cọc 100% No-Win No-Fee (Restock cycle #14 missed)',
-    createdAt: new Date(Date.now() - 3600_000).toISOString(),
+    description: 'Khởi tạo ví Collector (500 Credits · Sẵn sàng đặt Slot & Escrow)',
+    createdAt: new Date(Date.now() - 3600_000 * 3).toISOString(),
   },
 ];
 
-const INITIAL_QUEUED_SLOT: QueuedSlotEntry = {
-  skuId: 'sku-3',
-  skuCode: 'PM-675-MAC-SEC',
-  nameVi: 'THE MONSTERS - Exciting Macaron Chestnut Cocoa (Secret V1, 1/72)',
-  nameEn: 'THE MONSTERS - Exciting Macaron Chestnut Cocoa (Secret V1, 1/72)',
-  stockLabel: 2,
-  profitVnd: 1882000,
-  imageUrl: '/images/labubu-macaron.jpg',
-  rank: 2,
-  stakedCredits: 50,
-  status: 'TRACKING',
-  capturedCartUrl: null,
-  joinedAtIso: new Date().toISOString(),
+const OFFLINE_DEMO_PROFILES: Record<
+  DemoPreset,
+  { fullName: string; email: string; tier: 'FREE' | 'VIP' | 'PRO'; credits: number; region: RegionCode }
+> = {
+  BUYER_VN: {
+    fullName: 'Minh Quân (VIP Collector)',
+    email: 'vip.hunter@vioris.io',
+    tier: 'VIP',
+    credits: 500,
+    region: 'VN',
+  },
+  SELLER_VN: {
+    fullName: 'Thảo Vy (Top Seller · Q3)',
+    email: 'thaovy.seller@vioris.io',
+    tier: 'PRO',
+    credits: 320,
+    region: 'VN',
+  },
+  BUYER_US: {
+    fullName: 'Alex Chen (NYC Dropper)',
+    email: 'alex.us@vioris.io',
+    tier: 'VIP',
+    credits: 450,
+    region: 'US',
+  },
+  SELLER_UK: {
+    fullName: 'Oliver Wright (Soho UK)',
+    email: 'oliver.uk@vioris.io',
+    tier: 'VIP',
+    credits: 420,
+    region: 'UK',
+  },
 };
 
 const RegionFlag: React.FC<{ code: RegionCode }> = ({ code }) => {
@@ -134,26 +145,31 @@ export function App() {
   // Backend-hydrated + snapshot fallback datasets
   const [drops, setDrops] = useState<DropCatalogItem[]>(CATALOG_50_SKUS);
   const [feedSource, setFeedSource] = useState<'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT'>('LOCAL_SNAPSHOT');
+  const [isScanningConcerts, setIsScanningConcerts] = useState<boolean>(false);
   const [hubs, setHubs] = useState<SafeExchangeHub[]>(VERIFIED_SAFE_HUBS);
   const [c2cListings, setC2cListings] = useState<C2CListing[]>(C2C_LISTINGS);
-  const [discoveredIds, setDiscoveredIds] = useState<{ vipUserId?: string; memberUserId?: string }>({});
+  const [activeDemoPreset, setActiveDemoPreset] = useState<DemoPreset>('BUYER_VN');
 
-  // Auto-Track Smart Queue state (Tab 1 -> Tab 2)
-  const [queuedSlots, setQueuedSlots] = useState<QueuedSlotEntry[]>([INITIAL_QUEUED_SLOT]);
-  const [activeSlotSkuId, setActiveSlotSkuId] = useState<string>(INITIAL_QUEUED_SLOT.skuId);
+  // Auto-Track Smart Queue state (Tab 1 -> Tab 2, synced with Wallet Credits)
+  const [queuedSlots, setQueuedSlots] = useState<QueuedSlotEntry[]>([]);
+  const [activeSlotSkuId, setActiveSlotSkuId] = useState<string>('');
+  const [paidSkuIds, setPaidSkuIds] = useState<string[]>([]);
 
-  // Wallet, VIP Pass & Escrow Ledger state (Tab 3 <-> Tab 4)
+  // Wallet, VIP Pass & Escrow Ledger state (Tab 1/2/3 <-> Tab 4)
   const [walletProfile, setWalletProfile] = useState<WalletProfile>({
     userId: 'local-vip',
     fullName: 'Minh Quân (VIP Collector)',
     email: 'vip.hunter@vioris.io',
     tier: 'VIP',
     credits: 500,
+    countryCode: 'VN',
+    preferredCurrency: 'VND',
     source: 'LOCAL_SNAPSHOT',
     transactions: INITIAL_ESCROW_HISTORY,
   });
   const [transactions, setTransactions] = useState<EscrowTransactionEntry[]>(INITIAL_ESCROW_HISTORY);
   const [requestedC2cIds, setRequestedC2cIds] = useState<string[]>([]);
+  const [bookings, setBookings] = useState<MeetupBookingRecord[]>([]);
 
   // Modals & 2 AM Alarm Siren state
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
@@ -175,26 +191,35 @@ export function App() {
   useEffect(() => {
     let active = true;
     const hydrateFromBackend = async () => {
-      const [feedRes, hubsRes, tradesRes] = await Promise.all([
-        fetchLiveDropFeed(region),
+      const currency = REGIONS[region].currency;
+      const [demoAuth, feedRes, hubsRes, tradesRes] = await Promise.all([
+        demoLoginApi({ preset: 'BUYER_VN' }),
+        fetchLiveDropFeed(currency),
         fetchPartnerVenues(),
-        fetchC2CListings(REGIONS[region].currency),
+        fetchC2CListings(currency),
       ]);
       if (!active) return;
 
       setDrops(feedRes.items);
       setFeedSource(feedRes.source);
-      setDiscoveredIds(feedRes.discoveredUserIds);
       setHubs(hubsRes.hubs);
       setC2cListings(tradesRes.listings);
 
-      if (feedRes.discoveredUserIds.vipUserId) {
-        const remoteWallet = await fetchWalletProfile(feedRes.discoveredUserIds.vipUserId);
-        if (active && remoteWallet) {
+      if (demoAuth?.user?.id) {
+        const [remoteWallet, remoteQueues] = await Promise.all([
+          fetchWalletProfile(demoAuth.user.id),
+          fetchUserSmartQueuesApi(demoAuth.user.id),
+        ]);
+        if (!active) return;
+        if (remoteWallet) {
           setWalletProfile(remoteWallet);
           if (remoteWallet.transactions.length > 0) {
             setTransactions(remoteWallet.transactions);
           }
+        }
+        if (remoteQueues && remoteQueues.length > 0) {
+          setQueuedSlots(remoteQueues);
+          setActiveSlotSkuId(remoteQueues[0].skuId);
         }
       }
     };
@@ -202,6 +227,7 @@ export function App() {
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Re-fetch C2C display currency breakdown when region switches (if backend online)
@@ -248,29 +274,133 @@ export function App() {
     setRegion(next);
   };
 
-  const handleReserveAutoTrackSlot = (item: DropCatalogItem): QueuedSlotEntry => {
+  const handleScanConcerts = async (): Promise<number> => {
+    if (isScanningConcerts) return 0;
+    setIsScanningConcerts(true);
+    try {
+      const res = await scanAllConcertsApi(REGIONS[region].currency);
+      setDrops((prev) => {
+        const nonConcerts = prev.filter((item) => item.category !== 'CONCERT_TICKETS');
+        const seen = new Set(res.concerts.map((c) => c.skuCode));
+        const keptConcerts = prev.filter(
+          (item) => item.category === 'CONCERT_TICKETS' && !seen.has(item.skuCode)
+        );
+        const combined = [...res.concerts, ...keptConcerts, ...nonConcerts];
+        combined.sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'LIVE_DROP' ? -1 : 1;
+          return b.roiPct - a.roiPct;
+        });
+        return combined;
+      });
+      if (res.fromBackend) {
+        setFeedSource('VIORIS_BACKEND');
+      }
+      return res.concerts.length;
+    } finally {
+      setIsScanningConcerts(false);
+    }
+  };
+
+  const handleReserveAutoTrackSlot = async (
+    item: DropCatalogItem
+  ): Promise<{ ok: boolean; slot?: QueuedSlotEntry; error?: string }> => {
     const existing = queuedSlots.find((s) => s.skuId === item.id);
     if (existing) {
       setActiveSlotSkuId(existing.skuId);
-      return existing;
+      return { ok: true, slot: existing };
     }
+
+    const stakeCost = 30;
+    if (walletProfile.credits < stakeCost) {
+      return { ok: false, error: t('feed.ctaInsufficient') };
+    }
+
+    const joinRes = await joinSmartQueueApi({
+      userId: walletProfile.userId,
+      targetBackendId: item.backendId,
+      creditsStaked: stakeCost,
+    });
+
+    if (!joinRes.ok) {
+      return { ok: false, error: joinRes.error };
+    }
+
+    const nextBalance =
+      joinRes.remainingCredits !== undefined
+        ? joinRes.remainingCredits
+        : Math.max(0, walletProfile.credits - stakeCost);
+
     const newEntry: QueuedSlotEntry = {
+      queueId: joinRes.queueId,
       skuId: item.id,
+      targetBackendId: item.backendId,
       skuCode: item.skuCode,
       nameVi: item.nameVi,
       nameEn: item.nameEn,
       stockLabel: item.stockLabel,
       profitVnd: item.profitVnd,
       imageUrl: item.imageUrl,
-      rank: 2,
-      stakedCredits: 50,
+      rank: joinRes.position ?? Math.max(1, Math.min(10, 2 + queuedSlots.length)),
+      stakedCredits: stakeCost,
       status: item.capturedCartUrl ? 'CART_CAPTURED' : 'TRACKING',
       capturedCartUrl: item.capturedCartUrl ?? null,
       joinedAtIso: new Date().toISOString(),
     };
+
+    setWalletProfile((prev) => ({
+      ...prev,
+      credits: nextBalance,
+      source: joinRes.fromBackend ? 'VIORIS_BACKEND' : prev.source,
+    }));
+    setTransactions((prev) => [
+      {
+        id: `tx-queue-${Date.now()}`,
+        type: 'STAKE_QUEUE',
+        amount: -stakeCost,
+        balanceAfter: nextBalance,
+        currency: REGIONS[region].currency,
+        description: `Smart Queue Slot · ${item.skuCode} (Rank #${newEntry.rank})`,
+        createdAt: new Date().toISOString(),
+        referenceId: joinRes.queueId,
+      },
+      ...prev,
+    ]);
     setQueuedSlots((prev) => [newEntry, ...prev]);
     setActiveSlotSkuId(newEntry.skuId);
-    return newEntry;
+    return { ok: true, slot: newEntry };
+  };
+
+  const handleCancelSlot = async (skuId: string) => {
+    const slot = queuedSlots.find((s) => s.skuId === skuId);
+    if (!slot) return;
+
+    const cancelRes = await cancelSmartQueueApi(slot.queueId);
+    const refund = cancelRes.refundedCredits ?? slot.stakedCredits ?? 30;
+    const nextBalance =
+      cancelRes.newBalance !== undefined
+        ? cancelRes.newBalance
+        : walletProfile.credits + refund;
+
+    setQueuedSlots((prev) => prev.filter((s) => s.skuId !== skuId));
+    setPaidSkuIds((prev) => prev.filter((id) => id !== skuId));
+    setWalletProfile((prev) => ({
+      ...prev,
+      credits: nextBalance,
+      source: cancelRes.fromBackend ? 'VIORIS_BACKEND' : prev.source,
+    }));
+    setTransactions((prev) => [
+      {
+        id: `tx-qrefund-${Date.now()}`,
+        type: 'REFUND',
+        amount: refund,
+        balanceAfter: nextBalance,
+        currency: REGIONS[region].currency,
+        description: `Hoàn cọc hủy Smart Queue · ${slot.skuCode}`,
+        createdAt: new Date().toISOString(),
+        referenceId: slot.queueId,
+      },
+      ...prev,
+    ]);
   };
 
   const handleSimulateCartCapture = (skuId: string) => {
@@ -289,9 +419,10 @@ export function App() {
   };
 
   const handleCompleteCapturedCart = (skuId: string, creditCost: number): boolean => {
-    if (walletProfile.credits < creditCost) return false;
+    if (walletProfile.credits < creditCost || paidSkuIds.includes(skuId)) return false;
     const slot = queuedSlots.find((s) => s.skuId === skuId);
     const nextBalance = Math.max(0, walletProfile.credits - creditCost);
+    setPaidSkuIds((prev) => [...prev, skuId]);
     setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
     setTransactions((prev) => [
       {
@@ -308,27 +439,94 @@ export function App() {
     return true;
   };
 
-  const handleRequestFairMeetEscrow = async (
-    listing: C2CListing,
-    hub: SafeExchangeHub,
-    participants: FriendParticipant[]
-  ): Promise<{ ok: boolean; fairMeet?: FairMeetCalculation }> => {
+  const handleCreateTradeListing = async (
+    payload: CreateTradePayload
+  ): Promise<boolean> => {
+    const res = await createC2CListingApi(
+      {
+        ...payload,
+        sellerId:
+          walletProfile.source === 'VIORIS_BACKEND' ? walletProfile.userId : undefined,
+      },
+      walletProfile.fullName
+    );
+    setC2cListings((prev) => [res.listing, ...prev]);
+    return true;
+  };
+
+  const handleRequestFairMeetEscrow = async (params: {
+    listing: C2CListing;
+    seller: {
+      id: string;
+      name: string;
+      publicDistrict: string;
+      avatarCode: string;
+      latitude: number;
+      longitude: number;
+    };
+    buyer: {
+      id: string;
+      name: string;
+      publicDistrict: string;
+      avatarCode: string;
+      latitude: number;
+      longitude: number;
+    };
+    hub: SafeExchangeHub;
+  }): Promise<{ ok: boolean; fairMeet?: FairMeetCalculation; error?: string }> => {
+    const { listing, seller, buyer, hub } = params;
     if (requestedC2cIds.includes(listing.id) || walletProfile.credits < 30) {
-      return { ok: false };
+      return { ok: false, error: t('fairmeet.insufficientCredits') };
     }
 
     const bookingRes = await bookFairMeetWithEscrowApi({
       listing,
-      friends: participants,
+      seller,
+      buyer,
       hub,
-      buyerId: discoveredIds.vipUserId,
-      altBuyerId: discoveredIds.memberUserId,
+      buyerId: walletProfile.userId,
     });
+
+    if (!bookingRes.ok) {
+      return { ok: false, error: bookingRes.error };
+    }
 
     const nextBalance =
       bookingRes.buyerNewBalance !== undefined
         ? bookingRes.buyerNewBalance
         : Math.max(0, walletProfile.credits - 30);
+
+    const calc = bookingRes.fairMeet;
+    const chosenVenue = calc?.bestCafe ?? {
+      name: hub.name,
+      district: hub.district || hub.city,
+      address: hub.address,
+      latitude: hub.latitude,
+      longitude: hub.longitude,
+      googleMapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${hub.latitude},${hub.longitude}`,
+      fairnessMetrics: { fairnessScore: 93 },
+    };
+
+    const newBooking: MeetupBookingRecord = {
+      id: bookingRes.bookingId,
+      fromBackend: bookingRes.fromBackend,
+      listingId: listing.id,
+      listingTitle: i18n.language === 'vi' ? listing.titleVi : listing.titleEn,
+      skuCode: listing.skuCode,
+      escrowStatus: 'LOCKED_BOTH',
+      depositCreditsEach: 30,
+      venueName: chosenVenue.name,
+      venueDistrict: chosenVenue.district,
+      venueAddress: chosenVenue.address,
+      venueLat: chosenVenue.latitude,
+      venueLng: chosenVenue.longitude,
+      googleMapsUrl:
+        chosenVenue.googleMapsUrl ||
+        `https://www.google.com/maps/dir/?api=1&destination=${chosenVenue.latitude},${chosenVenue.longitude}`,
+      fairnessScore: chosenVenue.fairnessMetrics.fairnessScore,
+      scheduledAt: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+      parties: calc?.parties ?? [],
+    };
 
     setWalletProfile((prev) => ({
       ...prev,
@@ -336,20 +534,140 @@ export function App() {
       source: bookingRes.fromBackend ? 'VIORIS_BACKEND' : prev.source,
     }));
     setRequestedC2cIds((prev) => [...prev, listing.id]);
+    setBookings((prev) => [newBooking, ...prev]);
     setTransactions((prev) => [
       {
-        id: bookingRes.bookingId || `tx-escrow-${Date.now()}`,
+        id: `tx-escrow-${Date.now()}`,
         type: 'MEETUP_ESCROW_LOCK',
         amount: -30,
         balanceAfter: nextBalance,
-        currency: 'VND',
-        description: `Escrow Fair-Meet · ${listing.skuCode} @ ${hub.name}`,
+        currency: REGIONS[region].currency,
+        description: `Escrow Fair-Meet · ${listing.skuCode} @ ${chosenVenue.name}`,
         createdAt: new Date().toISOString(),
+        referenceId: newBooking.id,
       },
       ...prev,
     ]);
 
-    return { ok: true, fairMeet: bookingRes.fairMeet };
+    return { ok: true, fairMeet: calc };
+  };
+
+  const handleConfirmBooking = async (bookingId: string) => {
+    const target = bookings.find((b) => b.id === bookingId);
+    if (!target || target.escrowStatus !== 'LOCKED_BOTH') return;
+
+    const res = await confirmMeetupBookingApi(bookingId);
+    const refund = res.refundedEach ?? 30;
+    const nextBalance =
+      res.buyerBalance !== undefined
+        ? res.buyerBalance
+        : walletProfile.credits + refund;
+
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === bookingId ? { ...b, escrowStatus: 'COMPLETED_RELEASED' } : b
+      )
+    );
+    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
+    setTransactions((prev) => [
+      {
+        id: `tx-mconfirm-${Date.now()}`,
+        type: 'MEETUP_ESCROW_RELEASE',
+        amount: refund,
+        balanceAfter: nextBalance,
+        currency: REGIONS[region].currency,
+        description: `Xác nhận đã gặp Fair-Meet · ${target.venueName} (+${refund} CR)`,
+        createdAt: new Date().toISOString(),
+        referenceId: bookingId,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleReportNoShowBooking = async (bookingId: string) => {
+    const target = bookings.find((b) => b.id === bookingId);
+    if (!target || target.escrowStatus !== 'LOCKED_BOTH') return;
+
+    const res = await reportMeetupNoShowApi(bookingId, 'SELLER');
+    const awarded = res.awardedCredits ?? 45;
+    const nextBalance =
+      res.presentUserBalance !== undefined
+        ? res.presentUserBalance
+        : walletProfile.credits + awarded;
+
+    setBookings((prev) =>
+      prev.map((b) =>
+        b.id === bookingId ? { ...b, escrowStatus: 'NO_SHOW_FORFEITED' } : b
+      )
+    );
+    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
+    setTransactions((prev) => [
+      {
+        id: `tx-mnoshow-${Date.now()}`,
+        type: 'MEETUP_ESCROW_FORFEIT',
+        amount: awarded,
+        balanceAfter: nextBalance,
+        currency: REGIONS[region].currency,
+        description: `Báo bùng hẹn Fair-Meet · ${target.venueName} (Hoàn 30 + Phạt +15 CR)`,
+        createdAt: new Date().toISOString(),
+        referenceId: bookingId,
+      },
+      ...prev,
+    ]);
+  };
+
+  const handleDemoLogin = async (
+    preset: DemoPreset
+  ): Promise<WalletProfile | null> => {
+    setActiveDemoPreset(preset);
+    const loginRes = await demoLoginApi({ preset });
+    if (loginRes?.user?.id) {
+      const [remoteWallet, remoteQueues] = await Promise.all([
+        fetchWalletProfile(loginRes.user.id),
+        fetchUserSmartQueuesApi(loginRes.user.id),
+      ]);
+      if (remoteWallet) {
+        setWalletProfile(remoteWallet);
+        setTransactions(
+          remoteWallet.transactions.length > 0
+            ? remoteWallet.transactions
+            : INITIAL_ESCROW_HISTORY
+        );
+        if (remoteQueues) {
+          setQueuedSlots(remoteQueues);
+          setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+        }
+        return remoteWallet;
+      }
+    }
+
+    const fallback = OFFLINE_DEMO_PROFILES[preset];
+    const offlineProfile: WalletProfile = {
+      userId: `local-${preset.toLowerCase()}`,
+      fullName: fallback.fullName,
+      email: fallback.email,
+      tier: fallback.tier,
+      credits: fallback.credits,
+      countryCode: fallback.region,
+      preferredCurrency: REGIONS[fallback.region].currency,
+      source: 'LOCAL_SNAPSHOT',
+      transactions: [
+        {
+          id: `tx-demo-${Date.now()}`,
+          type: 'TOPUP',
+          amount: fallback.credits,
+          balanceAfter: fallback.credits,
+          currency: REGIONS[fallback.region].currency,
+          description: `Demo Account: ${fallback.fullName}`,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    };
+    setWalletProfile(offlineProfile);
+    setTransactions(offlineProfile.transactions);
+    setQueuedSlots([]);
+    setPaidSkuIds([]);
+    return offlineProfile;
   };
 
   const handleAddCredits = (
@@ -516,22 +834,28 @@ export function App() {
               drops={drops}
               feedSource={feedSource}
               queuedSlots={queuedSlots}
+              walletCredits={walletProfile.credits}
+              isScanningConcerts={isScanningConcerts}
+              onScanConcerts={handleScanConcerts}
               onReserveAutoTrackSlot={handleReserveAutoTrackSlot}
               onGoToSmartQueue={(skuId) => {
                 setActiveSlotSkuId(skuId);
                 setActiveTab('queue');
               }}
+              onGoToWallet={() => setActiveTab('wallet')}
             />
           )}
           {activeTab === 'queue' && (
             <SmartQueueTab
               onNavigateTab={handleTabChange}
               queuedSlots={queuedSlots}
+              paidSkuIds={paidSkuIds}
               activeSlotSkuId={activeSlotSkuId}
               walletCredits={walletProfile.credits}
               onSelectSlot={setActiveSlotSkuId}
               onSimulateCartCapture={handleSimulateCartCapture}
               onCompleteCapturedCart={handleCompleteCapturedCart}
+              onCancelSlot={handleCancelSlot}
             />
           )}
           {activeTab === 'fairmeet' && (
@@ -541,7 +865,11 @@ export function App() {
               listings={c2cListings}
               walletCredits={walletProfile.credits}
               requestedC2cIds={requestedC2cIds}
+              bookings={bookings}
+              onCreateTradeListing={handleCreateTradeListing}
               onRequestFairMeetEscrow={handleRequestFairMeetEscrow}
+              onConfirmBooking={handleConfirmBooking}
+              onReportNoShowBooking={handleReportNoShowBooking}
             />
           )}
           {activeTab === 'wallet' && (
@@ -549,6 +877,8 @@ export function App() {
               region={region}
               wallet={walletProfile}
               transactions={transactions}
+              activeDemoPreset={activeDemoPreset}
+              onDemoLogin={handleDemoLogin}
               onAddCredits={handleAddCredits}
               onActivateVip={handleActivateVip}
               onTrigger2AmAlarm={handleTrigger2AmAlarm}
@@ -593,7 +923,7 @@ export function App() {
                       isActive ? 'text-[#F59E0B]' : 'text-current'
                     }`}
                   />
-                  <span className="truncate font-sans text-[10.5px] font-medium leading-none">
+                  <span className="font-sans text-[10.5px] font-medium leading-none">
                     {tab.label}
                   </span>
                 </button>

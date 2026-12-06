@@ -4,9 +4,11 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Clock,
+  Layers,
   Lock,
   ShieldCheck,
   Sparkles,
+  Undo2,
   Zap,
 } from 'lucide-react';
 import { useTasteEffect } from '../hooks/useTasteKit';
@@ -16,11 +18,13 @@ import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
 interface SmartQueueTabProps {
   onNavigateTab: (tab: TabId) => void;
   queuedSlots: QueuedSlotEntry[];
+  paidSkuIds: string[];
   activeSlotSkuId: string;
   walletCredits: number;
   onSelectSlot: (skuId: string) => void;
   onSimulateCartCapture: (skuId: string) => void;
   onCompleteCapturedCart: (skuId: string, creditCost: number) => boolean;
+  onCancelSlot: (skuId: string) => Promise<void>;
 }
 
 const TOTAL_QUEUE_SLOTS = 10;
@@ -31,16 +35,18 @@ const CART_CAPTURE_CREDIT_FEE = 20;
 export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
   onNavigateTab,
   queuedSlots,
+  paidSkuIds,
   activeSlotSkuId,
   walletCredits,
   onSelectSlot,
   onSimulateCartCapture,
   onCompleteCapturedCart,
+  onCancelSlot,
 }) => {
   const { t, i18n } = useTranslation();
   const rankCardRef = useRef<HTMLElement | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(INITIAL_CYCLE_SECONDS);
-  const [paidSkuIds, setPaidSkuIds] = useState<string[]>([]);
+  const [cancellingSkuId, setCancellingSkuId] = useState<string | null>(null);
 
   useTasteEffect(rankCardRef, 'edge-glow', {
     seed: 102,
@@ -67,8 +73,8 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
   }, []);
 
   const activeSlot =
-    queuedSlots.find((s) => s.skuId === activeSlotSkuId) ?? queuedSlots[0];
-  const currentRank = activeSlot?.rank ?? 2;
+    queuedSlots.find((s) => s.skuId === activeSlotSkuId) ?? queuedSlots[0] ?? null;
+  const currentRank = activeSlot?.rank ?? 10;
 
   const minutesRemaining = Math.max(1, Math.ceil(secondsLeft / 60));
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
@@ -76,128 +82,152 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
   const cycleElapsedPct = Math.round(
     ((INITIAL_CYCLE_SECONDS - secondsLeft) / INITIAL_CYCLE_SECONDS) * 100
   );
-  const readinessPct = Math.round(
-    ((TOTAL_QUEUE_SLOTS - currentRank + 1) / TOTAL_QUEUE_SLOTS) * 100
-  );
+  const readinessPct = activeSlot
+    ? Math.round(((TOTAL_QUEUE_SLOTS - currentRank + 1) / TOTAL_QUEUE_SLOTS) * 100)
+    : 0;
 
   const isVi = i18n.language === 'vi';
-  const itemLabel = activeSlot
-    ? (isVi ? activeSlot.nameVi : activeSlot.nameEn).slice(0, 26)
-    : 'Labubu Chestnut Cocoa';
-  const skuLabel = activeSlot?.skuCode || 'PM-675-MAC-SEC';
+  const rawName = activeSlot ? (isVi ? activeSlot.nameVi : activeSlot.nameEn) : '';
+  const itemLabel = rawName.split('(')[0].trim();
+  const skuLabel = activeSlot?.skuCode ?? '';
   const totalStakedCredits = queuedSlots.reduce((acc, s) => acc + s.stakedCredits, 0);
 
   return (
     <div className="vioris-tab-view animate-panel-enter no-scrollbar h-full space-y-3 overflow-y-auto bg-[#09090B] px-3.5 pb-4 pt-3">
       {/* 1. RANK + REAL SKU BADGE + PROGRESS 1..10 */}
-      <article
-        ref={rankCardRef}
-        aria-label={t('queue.rankHeadlinePost')}
-        className="card vioris-card-compact m-nolift relative overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_18%,rgba(245,158,11,0.16),rgba(16,185,129,0.04)_45%,transparent_72%)]"
-        />
+      {activeSlot ? (
+        <article
+          ref={rankCardRef}
+          aria-label={t('queue.rankHeadlinePost')}
+          className="card vioris-card-compact m-nolift relative overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_82%_18%,rgba(245,158,11,0.16),rgba(16,185,129,0.04)_45%,transparent_72%)]"
+          />
 
-        <div className="relative p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#F59E0B]">
-                <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#10B981]" />
-                <span className="truncate">
-                  {t('queue.badge', { sku: skuLabel, item: itemLabel })}
+          <div className="relative p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-2.5 py-1 font-mono text-[10px] font-medium text-[#F59E0B]">
+                  <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#10B981]" />
+                  <span className="leading-tight">
+                    {t('queue.badge', { sku: skuLabel, item: itemLabel })}
+                  </span>
+                </div>
+
+                <h2 className="mt-2.5 font-display text-[19px] font-bold leading-snug tracking-[-0.025em] text-[#F4F4F5]">
+                  {t('queue.rankHeadlinePre')}{' '}
+                  <span className="text-[#F59E0B]">
+                    {t('queue.rankValue', { rank: currentRank })}
+                  </span>{' '}
+                  {t('queue.rankHeadlinePost')}
+                </h2>
+
+                <p className="mt-1 font-sans text-[12px] text-zinc-400">
+                  {t('queue.rankDesc')}
+                </p>
+              </div>
+
+              <div className="relative flex h-[72px] w-[72px] shrink-0 flex-col items-center justify-center rounded-[16px] border border-[#F59E0B]/55 bg-[#09090B] shadow-[0_0_26px_rgba(245,158,11,0.28),inset_0_0_18px_rgba(245,158,11,0.14)]">
+                <span className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-zinc-400">
+                  {t('queue.rankBoxLabel')}
+                </span>
+                <span className="tnum font-display text-[30px] font-extrabold leading-none tracking-[-0.04em] text-[#F59E0B] drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]">
+                  #{currentRank}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3.5 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
+              <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[#10B981]">
+                  <Zap className="h-3 w-3 fill-[#10B981]" />
+                  <span>{t('queue.progressTitle')}</span>
+                </span>
+                <span className="tnum shrink-0 whitespace-nowrap font-semibold text-[#F59E0B]">
+                  {t('queue.almostReady', { pct: readinessPct })}
                 </span>
               </div>
 
-              <h2 className="mt-2.5 font-display text-[19px] font-bold leading-snug tracking-[-0.025em] text-[#F4F4F5]">
-                {t('queue.rankHeadlinePre')}{' '}
-                <span className="text-[#F59E0B]">
-                  {t('queue.rankValue', { rank: currentRank })}
-                </span>{' '}
-                {t('queue.rankHeadlinePost')}
-              </h2>
+              <div className="relative mb-2.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-800">
+                <div
+                  className="absolute bottom-0 right-0 top-0 rounded-full bg-gradient-to-l from-zinc-800 via-[#F59E0B] to-[#10B981] shadow-[0_0_14px_rgba(245,158,11,0.65)] transition-all duration-500"
+                  style={{ width: `${readinessPct}%` }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 bg-[#10B981] shadow-[0_0_10px_#10B981]"
+                  />
+                </div>
+              </div>
 
-              <p className="mt-1 font-sans text-[12px] text-zinc-400">
-                {t('queue.rankDesc')}
-              </p>
-            </div>
+              <div className="v-grid-10 gap-1">
+                {QUEUE_STEPS.map((step) => {
+                  const isYou = step === currentRank;
+                  const isNextCheckout = step === 1;
+                  const isPassed = step > currentRank;
 
-            <div className="relative flex h-[72px] w-[72px] shrink-0 flex-col items-center justify-center rounded-[16px] border border-[#F59E0B]/55 bg-[#09090B] shadow-[0_0_26px_rgba(245,158,11,0.28),inset_0_0_18px_rgba(245,158,11,0.14)]">
-              <span className="font-mono text-[9.5px] font-medium uppercase tracking-wider text-zinc-400">
-                {t('queue.rankBoxLabel')}
-              </span>
-              <span className="tnum font-display text-[30px] font-extrabold leading-none tracking-[-0.04em] text-[#F59E0B] drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]">
-                #{currentRank}
-              </span>
-            </div>
-          </div>
+                  return (
+                    <div
+                      key={step}
+                      className={`relative flex h-8 flex-col items-center justify-center rounded-[7px] border font-mono text-[11px] font-bold transition ${
+                        isYou
+                          ? 'border-[#F59E0B] bg-[#F59E0B] text-[#09090B] shadow-[0_0_16px_rgba(245,158,11,0.65)]'
+                          : isNextCheckout
+                            ? 'border-[#10B981]/70 bg-[#10B981]/15 text-[#10B981]'
+                            : isPassed
+                              ? 'border-zinc-800/90 bg-[#141418] text-zinc-500'
+                              : 'border-zinc-800 bg-[#111114] text-zinc-300'
+                      }`}
+                    >
+                      <span className="tnum leading-none">{step}</span>
+                      {isYou && (
+                        <span className="mt-0.5 text-[7px] font-extrabold uppercase leading-none tracking-tight">
+                          {t('queue.you')}
+                        </span>
+                      )}
+                      {isNextCheckout && (
+                        <span className="mt-0.5 text-[7px] font-semibold uppercase leading-none">
+                          {t('queue.lock')}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
-          <div className="mt-3.5 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
-            <div className="mb-2 flex items-center justify-between gap-2 font-mono text-[10.5px]">
-              <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[#10B981]">
-                <Zap className="h-3 w-3 fill-[#10B981]" />
-                <span>{t('queue.progressTitle')}</span>
-              </span>
-              <span className="tnum shrink-0 whitespace-nowrap font-semibold text-[#F59E0B]">
-                {t('queue.almostReady', { pct: readinessPct })}
-              </span>
-            </div>
-
-            <div className="relative mb-2.5 h-2.5 w-full overflow-hidden rounded-full bg-zinc-900 ring-1 ring-zinc-800">
-              <div
-                className="absolute bottom-0 right-0 top-0 rounded-full bg-gradient-to-l from-zinc-800 via-[#F59E0B] to-[#10B981] shadow-[0_0_14px_rgba(245,158,11,0.65)] transition-all duration-500"
-                style={{ width: `${readinessPct}%` }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="absolute left-0 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/80 bg-[#10B981] shadow-[0_0_10px_#10B981]"
-                />
+              <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-500">
+                <span className="text-[#10B981]">{t('queue.leftNote')}</span>
+                <span>{t('queue.rightNote')}</span>
               </div>
             </div>
-
-            <div className="v-grid-10 gap-1">
-              {QUEUE_STEPS.map((step) => {
-                const isYou = step === currentRank;
-                const isNextCheckout = step === 1;
-                const isPassed = step > currentRank;
-
-                return (
-                  <div
-                    key={step}
-                    className={`relative flex h-8 flex-col items-center justify-center rounded-[7px] border font-mono text-[11px] font-bold transition ${
-                      isYou
-                        ? 'border-[#F59E0B] bg-[#F59E0B] text-[#09090B] shadow-[0_0_16px_rgba(245,158,11,0.65)]'
-                        : isNextCheckout
-                          ? 'border-[#10B981]/70 bg-[#10B981]/15 text-[#10B981]'
-                          : isPassed
-                            ? 'border-zinc-800/90 bg-[#141418] text-zinc-500'
-                            : 'border-zinc-800 bg-[#111114] text-zinc-300'
-                    }`}
-                  >
-                    <span className="tnum leading-none">{step}</span>
-                    {isYou && (
-                      <span className="mt-0.5 text-[7px] font-extrabold uppercase leading-none tracking-tight">
-                        {t('queue.you')}
-                      </span>
-                    )}
-                    {isNextCheckout && (
-                      <span className="mt-0.5 text-[7px] font-semibold uppercase leading-none">
-                        {t('queue.lock')}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-zinc-500">
-              <span className="text-[#10B981]">{t('queue.leftNote')}</span>
-              <span>{t('queue.rightNote')}</span>
-            </div>
           </div>
-        </div>
-      </article>
+        </article>
+      ) : (
+        <article className="card vioris-card-compact m-nolift rounded-[20px] border border-zinc-800 bg-[#111114] p-4 text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-[12px] border border-zinc-800 bg-[#09090B] text-[#F59E0B]">
+            <Layers className="h-5 w-5" />
+          </div>
+          <h2 className="mt-2.5 font-display text-[15px] font-bold text-[#F4F4F5]">
+            {t('queue.emptyTitle')}
+          </h2>
+          <p className="mt-1 font-sans text-[12px] leading-relaxed text-zinc-400">
+            {t('queue.emptyDesc')}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              void triggerLightTap();
+              onNavigateTab('radar');
+            }}
+            className="btn mt-3 inline-flex h-10 items-center justify-center gap-1.5 rounded-[10px] border border-[#FBBF24] bg-[#F59E0B] px-4 font-display text-[12px] font-bold text-[#09090B]"
+          >
+            <span>{t('queue.viewDrops')}</span>
+            <ArrowUpRight className="h-4 w-4" />
+          </button>
+        </article>
+      )}
 
       {/* 2. TRACKED AUTO-SLOT SKU LIST (Checkout locked until real cart captured) */}
       <article
@@ -211,7 +241,12 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
         </div>
 
         <div className="divide-y divide-zinc-800/80">
-          {queuedSlots.map((slot) => {
+          {queuedSlots.length === 0 ? (
+            <div className="p-4 text-center font-sans text-[12px] text-zinc-500">
+              {t('queue.emptyDesc')}
+            </div>
+          ) : (
+            queuedSlots.map((slot) => {
             const isSelected = slot.skuId === (activeSlot?.skuId ?? '');
             const isCaptured = slot.status === 'CART_CAPTURED';
             const isPaid = paidSkuIds.includes(slot.skuId);
@@ -239,15 +274,15 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                       className="h-11 w-11 shrink-0 rounded-[9px] border border-zinc-800 object-cover"
                     />
                     <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="shrink-0 whitespace-nowrap rounded-[5px] border border-zinc-700 bg-[#09090B] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#F59E0B]">
                           {slot.skuCode}
                         </span>
                         <span className="tnum whitespace-nowrap font-mono text-[9.5px] text-zinc-400">
-                          #{slot.rank} · {slot.stockLabel > 0 ? t('feed.stockRemaining', { count: slot.stockLabel }) : '0'}
+                          #{slot.rank} · -{slot.stakedCredits} CR
                         </span>
                       </div>
-                      <p className="mt-1 truncate font-display text-[13px] font-semibold text-[#F4F4F5]">
+                      <p className="mt-1 font-display text-[13px] font-semibold leading-tight text-[#F4F4F5]">
                         {title}
                       </p>
                     </div>
@@ -278,13 +313,7 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                     disabled={walletCredits < CART_CAPTURE_CREDIT_FEE}
                     onClick={async () => {
                       await triggerCheckoutImpact();
-                      const ok = onCompleteCapturedCart(
-                        slot.skuId,
-                        CART_CAPTURE_CREDIT_FEE
-                      );
-                      if (ok) {
-                        setPaidSkuIds((p) => [...p, slot.skuId]);
-                      }
+                      onCompleteCapturedCart(slot.skuId, CART_CAPTURE_CREDIT_FEE);
                     }}
                     className="btn flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#34D399] bg-[#10B981] font-display text-[12px] font-bold text-[#09090B]"
                   >
@@ -299,21 +328,43 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                       <Lock className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                       <span>{t('queue.checkoutLockedNote')}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void triggerCheckoutImpact();
-                        onSimulateCartCapture(slot.skuId);
-                      }}
-                      className="flex min-h-[34px] w-full items-center justify-center rounded-[7px] border border-zinc-700 bg-[#18181C] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#10B981] hover:border-[#10B981]"
-                    >
-                      {t('queue.simulateCaptureBtn')}
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void triggerCheckoutImpact();
+                          onSimulateCartCapture(slot.skuId);
+                        }}
+                        className="flex min-h-[34px] flex-1 items-center justify-center rounded-[7px] border border-zinc-700 bg-[#18181C] px-2.5 py-1 font-mono text-[10px] font-semibold text-[#10B981] hover:border-[#10B981]"
+                      >
+                        {t('queue.simulateCaptureBtn')}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={cancellingSkuId === slot.skuId}
+                        onClick={async () => {
+                          void triggerLightTap();
+                          setCancellingSkuId(slot.skuId);
+                          await onCancelSlot(slot.skuId);
+                          setCancellingSkuId(null);
+                        }}
+                        className="flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-[7px] border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-red-300 hover:bg-red-500/20"
+                      >
+                        <Undo2 className="h-3 w-3" />
+                        <span>
+                          {cancellingSkuId === slot.skuId
+                            ? t('queue.cancellingSlot')
+                            : t('queue.cancelSlotBtn', { refund: slot.stakedCredits })}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </article>
 

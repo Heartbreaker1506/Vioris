@@ -1,155 +1,182 @@
-import type { FairMeetCalculation, FriendParticipant } from '../types/vioris';
+import type { DistrictOption, FairMeetCalculation } from '../types/vioris';
 
-/**
- * 4 demo friends in Ho Chi Minh City matching Vioris_Backend/scripts/testFairMeet.js
- */
-export const DEFAULT_FRIENDS: FriendParticipant[] = [
+export const PUBLIC_DISTRICT_PRESETS: DistrictOption[] = [
   {
-    id: 'user_1',
-    name: 'Minh Quân (Q.1 · Bến Thành)',
-    shortName: 'Minh Quân',
-    district: 'Quận 1',
-    avatarCode: 'MQ',
+    id: 'dist-vn-q1',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Quận 1 (Bến Thành)',
+    labelEn: 'District 1 (Ben Thanh)',
     latitude: 10.7725,
     longitude: 106.698,
   },
   {
-    id: 'user_2',
-    name: 'Lan Anh (Phú Nhuận · Phan Xích Long)',
-    shortName: 'Lan Anh',
-    district: 'Phú Nhuận',
-    avatarCode: 'LA',
+    id: 'dist-vn-q3',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Quận 3 (Võ Thị Sáu)',
+    labelEn: 'District 3 (Central)',
+    latitude: 10.7846,
+    longitude: 106.6953,
+  },
+  {
+    id: 'dist-vn-pn',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Phú Nhuận (Phan Xích Long)',
+    labelEn: 'Phu Nhuan',
     latitude: 10.7992,
     longitude: 106.6852,
   },
   {
-    id: 'user_3',
-    name: 'Hoàng Nam (Q.10 · Sư Vạn Hạnh)',
-    shortName: 'Hoàng Nam',
-    district: 'Quận 10',
-    avatarCode: 'HN',
+    id: 'dist-vn-bt',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Bình Thạnh (Landmark 81)',
+    labelEn: 'Binh Thanh',
+    latitude: 10.795,
+    longitude: 106.7218,
+  },
+  {
+    id: 'dist-vn-q10',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Quận 10 (Sư Vạn Hạnh)',
+    labelEn: 'District 10',
     latitude: 10.7715,
     longitude: 106.6675,
   },
   {
-    id: 'user_4',
-    name: 'Thảo Vy (Bình Thạnh · Landmark 81)',
-    shortName: 'Thảo Vy',
-    district: 'Bình Thạnh',
-    avatarCode: 'TV',
-    latitude: 10.795,
-    longitude: 106.7218,
+    id: 'dist-vn-q7',
+    countryCode: 'VN',
+    city: 'TP.HCM',
+    labelVi: 'Quận 7 (Phú Mỹ Hưng)',
+    labelEn: 'District 7 (PMH)',
+    latitude: 10.7302,
+    longitude: 106.7185,
+  },
+  {
+    id: 'dist-vn-hk',
+    countryCode: 'VN',
+    city: 'Hà Nội',
+    labelVi: 'Hoàn Kiếm (Hà Nội)',
+    labelEn: 'Hoan Kiem (Hanoi)',
+    latitude: 21.0285,
+    longitude: 105.8542,
+  },
+  {
+    id: 'dist-vn-bd',
+    countryCode: 'VN',
+    city: 'Hà Nội',
+    labelVi: 'Ba Đình (Liễu Giai, HN)',
+    labelEn: 'Ba Dinh (Hanoi)',
+    latitude: 21.0317,
+    longitude: 105.814,
+  },
+  {
+    id: 'dist-us-nyc-mid',
+    countryCode: 'US',
+    city: 'New York',
+    labelVi: 'Midtown / Bryant Park (NYC)',
+    labelEn: 'Midtown / Bryant Park (NYC)',
+    latitude: 40.7531,
+    longitude: -73.9841,
+  },
+  {
+    id: 'dist-us-nyc-wtc',
+    countryCode: 'US',
+    city: 'New York',
+    labelVi: 'Financial District / WTC (NYC)',
+    labelEn: 'Financial District / WTC (NYC)',
+    latitude: 40.7107,
+    longitude: -74.0122,
+  },
+  {
+    id: 'dist-us-la-bh',
+    countryCode: 'US',
+    city: 'Los Angeles',
+    labelVi: 'Beverly Hills (LA)',
+    labelEn: 'Beverly Hills (LA)',
+    latitude: 34.0627,
+    longitude: -118.3994,
+  },
+  {
+    id: 'dist-us-la-art',
+    countryCode: 'US',
+    city: 'Los Angeles',
+    labelVi: 'Arts District (LA)',
+    labelEn: 'Arts District (LA)',
+    latitude: 34.0419,
+    longitude: -118.2355,
+  },
+  {
+    id: 'dist-uk-soho',
+    countryCode: 'UK',
+    city: 'London',
+    labelVi: 'Soho / Covent Garden (London)',
+    labelEn: 'Soho / Covent Garden (London)',
+    latitude: 51.5129,
+    longitude: -0.1379,
+  },
+  {
+    id: 'dist-uk-west',
+    countryCode: 'UK',
+    city: 'London',
+    labelVi: 'Westfield London (White City)',
+    labelEn: 'Westfield London (White City)',
+    latitude: 51.5072,
+    longitude: -0.2246,
   },
 ];
 
-/**
- * Street-corridor fallback coordinates in HCMC (immediately replaced by live OSRM / Backend routes when online)
- */
 export const PRESET_FAIR_MEET_CALCULATION: FairMeetCalculation = {
   source: 'PRESET_STREET_CACHE',
-  computedInMs: 42,
+  privacyProtected: true,
+  computedInMs: 24,
   bestCafe: {
-    id: 'venue-tch-signature-q3',
-    name: 'The Coffee House Signature - Phạm Ngọc Thạch',
-    brand: 'The Coffee House',
-    address: '19B Phạm Ngọc Thạch, P. Võ Thị Sáu, Quận 3, TP.HCM',
-    district: 'Quận 3',
-    latitude: 10.7846,
-    longitude: 106.6953,
-    rating: 4.8,
-    priceRange: '55.000đ - 95.000đ',
-    openHours: '07:00 - 22:00',
+    id: 'hub-vn-2',
+    name: 'Highlands Coffee (Saigon Centre)',
+    brand: 'Highlands Coffee',
+    address: '65 Lê Lợi, Sài Gòn, Hồ Chí Minh',
+    district: 'Quận 1',
+    city: 'TP.HCM',
+    countryCode: 'VN',
+    latitude: 10.773256,
+    longitude: 106.700578,
+    rating: 4.4,
+    priceRange: '45.000đ - 120.000đ',
+    openHours: '07:00 - 22:30',
+    googleMapsUrl:
+      'https://www.google.com/maps/dir/?api=1&destination=10.773256,106.700578',
     fairnessMetrics: {
-      fairnessScore: 95.8,
-      meanDurationMin: 9.4,
-      maxDiffMin: 3.1,
-      stdDevMin: 1.2,
+      fairnessScore: 94.2,
+      meanDurationMin: 8.5,
+      maxDiffMin: 2.1,
+      stdDevMin: 1.05,
     },
   },
-  routes: [
+  parties: [
     {
-      participantId: 'user_1',
-      participantName: 'Minh Quân (Q.1 · Bến Thành)',
-      origin: { latitude: 10.7725, longitude: 106.698 },
-      durationSec: 460,
-      durationMin: 7.7,
+      role: 'SELLER',
+      participantId: 'seller',
+      participantName: 'Minh Quân (Seller)',
+      publicDistrict: 'Quận 1',
+      avatarCode: 'MQ',
+      durationSec: 450,
+      durationMin: 7.5,
       distanceMeters: 2100,
       distanceKm: 2.1,
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [106.698, 10.7725], // Bến Thành
-          [106.6991, 10.7738], // Lê Lợi / Pasteur
-          [106.6996, 10.7764], // Pasteur
-          [106.6984, 10.7785], // Lê Duẩn / Công Xã Paris
-          [106.6968, 10.7803], // Công Trường Quốc Tế (Hồ Con Rùa)
-          [106.6959, 10.7825], // Phạm Ngọc Thạch
-          [106.6953, 10.7846], // The Coffee House Signature
-        ],
-      },
     },
     {
-      participantId: 'user_2',
-      participantName: 'Lan Anh (Phú Nhuận · Phan Xích Long)',
-      origin: { latitude: 10.7992, longitude: 106.6852 },
-      durationSec: 530,
-      durationMin: 8.8,
-      distanceMeters: 2550,
-      distanceKm: 2.55,
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [106.6852, 10.7992], // Phan Xích Long
-          [106.6873, 10.7966], // Phan Đăng Lưu / Vạn Kiếp
-          [106.6897, 10.7931], // Cầu Kiệu / Hai Bà Trưng
-          [106.6908, 10.7905], // Hai Bà Trưng (Tân Định)
-          [106.6924, 10.7879], // Võ Thị Sáu
-          [106.6941, 10.7862], // Phạm Ngọc Thạch / Điện Biên Phủ
-          [106.6953, 10.7846], // The Coffee House Signature
-        ],
-      },
-    },
-    {
-      participantId: 'user_3',
-      participantName: 'Hoàng Nam (Q.10 · Sư Vạn Hạnh)',
-      origin: { latitude: 10.7715, longitude: 106.6675 },
-      durationSec: 650,
-      durationMin: 10.8,
-      distanceMeters: 3750,
-      distanceKm: 3.75,
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [106.6675, 10.7715], // Sư Vạn Hạnh
-          [106.6716, 10.7728], // 3 Tháng 2
-          [106.6798, 10.7763], // Vòng xoay Dân Chủ
-          [106.6836, 10.7794], // Võ Thị Sáu / CMT8
-          [106.6889, 10.7837], // Võ Thị Sáu / Pasteur
-          [106.6934, 10.7864], // Võ Thị Sáu / Phạm Ngọc Thạch
-          [106.6953, 10.7846], // The Coffee House Signature
-        ],
-      },
-    },
-    {
-      participantId: 'user_4',
-      participantName: 'Thảo Vy (Bình Thạnh · Landmark 81)',
-      origin: { latitude: 10.795, longitude: 106.7218 },
-      durationSec: 615,
-      durationMin: 10.3,
-      distanceMeters: 3650,
-      distanceKm: 3.65,
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [106.7218, 10.795], // Landmark 81 / Nguyễn Hữu Cảnh
-          [106.7158, 10.7958], // Điện Biên Phủ / Cầu Văn Thánh
-          [106.7096, 10.7966], // Ngã tư Hàng Xanh
-          [106.7036, 10.7924], // Điện Biên Phủ / Cầu Điện Biên Phủ
-          [106.6994, 10.7892], // Điện Biên Phủ / Hai Bà Trưng
-          [106.6966, 10.7868], // Điện Biên Phủ / Phạm Ngọc Thạch
-          [106.6953, 10.7846], // The Coffee House Signature
-        ],
-      },
+      role: 'BUYER',
+      participantId: 'buyer',
+      participantName: 'Bạn (Buyer)',
+      publicDistrict: 'Quận 3',
+      avatarCode: 'ME',
+      durationSec: 576,
+      durationMin: 9.6,
+      distanceMeters: 2650,
+      distanceKm: 2.65,
     },
   ],
 };

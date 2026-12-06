@@ -1,4 +1,4 @@
-import type { C2CListing, FriendParticipant, SafeExchangeHub } from '../types/vioris';
+import type { C2CListing, SafeExchangeHub } from '../types/vioris';
 import { VERIFIED_SAFE_HUBS } from './safeExchangeHubs';
 
 // 20 C2C Pass & Trade listings imported from Drive: 20_Tin_Dang_C2C_Mau_Vioris.xlsx
@@ -519,16 +519,17 @@ export function haversineMeters(
  * adapted from fair-meet-osrm-engine (`geo.js`).
  */
 export function selectFairestHubForParticipants(
-  participants: FriendParticipant[],
-  regionOrCityFilter = 'TP.HCM'
+  participants: Array<{ latitude: number; longitude: number }>,
+  regionOrCityFilter = 'TP.HCM',
+  availableHubs: SafeExchangeHub[] = VERIFIED_SAFE_HUBS
 ): SafeExchangeHub {
   const normFilter = regionOrCityFilter.toLowerCase();
-  const cityPool = VERIFIED_SAFE_HUBS.filter(
+  const cityPool = availableHubs.filter(
     (h) =>
       h.city.toLowerCase().includes(normFilter) ||
       h.countryCode.toLowerCase() === normFilter
   );
-  const candidates = cityPool.length > 0 ? cityPool : VERIFIED_SAFE_HUBS;
+  const candidates = cityPool.length > 0 ? cityPool : availableHubs;
 
   let best = candidates[0];
   let bestScore = Infinity;
@@ -547,11 +548,35 @@ export function selectFairestHubForParticipants(
 }
 
 /**
- * Builds 4 realistic regional peer coordinates + selects the fairest hub
- * matching the C2C listing's city (TP.HCM, Hà Nội, New York, Los Angeles, London).
+ * Privacy-safe 2-person meetup context (1 Seller + 1 Buyer converging to 1 central Safe Hub).
+ * Seller location only uses public district centroid; exact coordinates are NEVER displayed on UI map.
  */
-export function buildRegionalMeetupContext(listing: C2CListing): {
-  participants: FriendParticipant[];
+export function buildTwoPersonMeetupContext(
+  listing: C2CListing,
+  buyerArea: {
+    name: string;
+    district: string;
+    latitude: number;
+    longitude: number;
+  },
+  availableHubs: SafeExchangeHub[] = VERIFIED_SAFE_HUBS
+): {
+  seller: {
+    id: string;
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
+  buyer: {
+    id: string;
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
   hub: SafeExchangeHub;
 } {
   const cityLower = listing.city.toLowerCase();
@@ -561,60 +586,52 @@ export function buildRegionalMeetupContext(listing: C2CListing): {
       : cityLower === 'la'
         ? 'los angeles'
         : cityLower;
-  const normHub = (listing.suggestedHubName || '').toLowerCase();
-  const pool = VERIFIED_SAFE_HUBS.filter(
+
+  const pool = availableHubs.filter(
     (h) =>
       h.countryCode === listing.countryCode &&
       (h.city.toLowerCase().includes(normCity) || normCity.includes(h.city.toLowerCase()))
   );
-  const candidates = pool.length > 0 ? pool : VERIFIED_SAFE_HUBS.filter((h) => h.countryCode === listing.countryCode);
+  const cityHubs =
+    pool.length > 0
+      ? pool
+      : availableHubs.filter((h) => h.countryCode === listing.countryCode);
+
+  const sellerPublicLat = listing.latitude;
+  const sellerPublicLng = listing.longitude;
+
+  const isSameCityRegion =
+    haversineMeters(
+      { latitude: sellerPublicLat, longitude: sellerPublicLng },
+      { latitude: buyerArea.latitude, longitude: buyerArea.longitude }
+    ) < 90_000;
+
   const anchorHub =
-    candidates.find((h) =>
-      normHub.split(/\s+/).some((tok) => tok.length >= 4 && h.name.toLowerCase().includes(tok))
-    ) ?? candidates[0] ?? VERIFIED_SAFE_HUBS[0];
+    cityHubs[0] ?? availableHubs[0];
+  const effectiveBuyerLat = isSameCityRegion
+    ? buyerArea.latitude
+    : Number((anchorHub.latitude + 0.012).toFixed(6));
+  const effectiveBuyerLng = isSameCityRegion
+    ? buyerArea.longitude
+    : Number((anchorHub.longitude + 0.009).toFixed(6));
 
-  const baseLat = anchorHub.latitude;
-  const baseLng = anchorHub.longitude;
-  const isVn = listing.countryCode === 'VN';
-  const participants: FriendParticipant[] = [
-    {
-      id: 'u1',
-      name: listing.sellerName,
-      shortName: listing.sellerName,
-      district: listing.district.split('·')[0].trim(),
-      avatarCode: listing.sellerAvatar,
-      latitude: Number((baseLat - 0.011).toFixed(6)),
-      longitude: Number((baseLng - 0.008).toFixed(6)),
-    },
-    {
-      id: 'u2',
-      name: isVn ? 'Bạn (Buyer)' : 'You (Buyer)',
-      shortName: isVn ? 'Bạn' : 'You',
-      district: anchorHub.district || anchorHub.city,
-      avatarCode: 'ME',
-      latitude: Number((baseLat + 0.013).toFixed(6)),
-      longitude: Number((baseLng + 0.009).toFixed(6)),
-    },
-    {
-      id: 'u3',
-      name: isVn ? 'Kiểm định viên' : 'Vioris Checker',
-      shortName: isVn ? 'Kiểm định' : 'Checker',
-      district: anchorHub.city,
-      avatarCode: 'VR',
-      latitude: Number((baseLat - 0.006).toFixed(6)),
-      longitude: Number((baseLng + 0.015).toFixed(6)),
-    },
-    {
-      id: 'u4',
-      name: isVn ? 'Giao dịch cộng đồng' : 'Peer Witness',
-      shortName: isVn ? 'Bạn đi cùng' : 'Co-Collector',
-      district: anchorHub.city,
-      avatarCode: 'PW',
-      latitude: Number((baseLat + 0.007).toFixed(6)),
-      longitude: Number((baseLng - 0.014).toFixed(6)),
-    },
-  ];
+  const seller = {
+    id: 'seller',
+    name: `${listing.sellerName} (Seller)`,
+    publicDistrict: listing.district,
+    avatarCode: listing.sellerAvatar,
+    latitude: sellerPublicLat,
+    longitude: sellerPublicLng,
+  };
+  const buyer = {
+    id: 'buyer',
+    name: `${buyerArea.name} (Buyer)`,
+    publicDistrict: buyerArea.district,
+    avatarCode: 'ME',
+    latitude: effectiveBuyerLat,
+    longitude: effectiveBuyerLng,
+  };
 
-  const hub = selectFairestHubForParticipants(participants, anchorHub.city);
-  return { participants, hub };
+  const hub = selectFairestHubForParticipants([seller, buyer], anchorHub.city, cityHubs.length ? cityHubs : availableHubs);
+  return { seller, buyer, hub };
 }

@@ -161,11 +161,11 @@ export async function exportFairMeetVerticalVideo(
     ctx.font = '13px Geist, Segoe UI, sans-serif';
     ctx.fillText(fairMeet.bestCafe.address.slice(0, 48), 42, cardY + 77);
 
-    // Route progress chips
-    const cols = Math.min(4, fairMeet.routes.length);
-    const chipW = (W - 84 - (cols - 1) * 10) / Math.max(1, cols);
-    fairMeet.routes.slice(0, 4).forEach((r, idx) => {
-      const cx = 42 + idx * (chipW + 10);
+    // 2-Party (Seller + Buyer) progress chips — private origins protected
+    const cols = Math.max(1, Math.min(2, fairMeet.parties.length));
+    const chipW = (W - 84 - (cols - 1) * 12) / cols;
+    fairMeet.parties.slice(0, 2).forEach((p, idx) => {
+      const cx = 42 + idx * (chipW + 12);
       const cy = cardY + 94;
       roundRect(ctx, cx, cy, chipW, 56, 10);
       ctx.fillStyle = '#09090B';
@@ -174,13 +174,17 @@ export async function exportFairMeetVerticalVideo(
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = '#F4F4F5';
-      ctx.font = 'bold 13px Geist, sans-serif';
-      ctx.fillText(r.participantName.split('(')[0].trim().slice(0, 12), cx + 10, cy + 22);
+      ctx.fillStyle = '#F59E0B';
+      ctx.font = 'bold 12px Geist, sans-serif';
+      ctx.fillText(
+        `${p.role} · ${p.publicDistrict.split('·')[0].trim().slice(0, 14)}`,
+        cx + 12,
+        cy + 22
+      );
 
       ctx.fillStyle = '#10B981';
-      ctx.font = 'bold 14px Consolas, monospace';
-      ctx.fillText(`${r.durationMin}m · ${r.distanceKm}km`, cx + 10, cy + 43);
+      ctx.font = 'bold 15px Consolas, monospace';
+      ctx.fillText(`~${p.durationMin}m · ${p.distanceKm}km`, cx + 12, cy + 44);
     });
 
     // Subtle bottom timeline bar

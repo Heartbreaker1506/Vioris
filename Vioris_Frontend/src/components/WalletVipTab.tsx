@@ -10,11 +10,13 @@ import {
   QrCode,
   ShieldCheck,
   Sparkles,
+  UserCircle2,
   Volume2,
   Wallet,
 } from 'lucide-react';
 import { createPayOSTopupOrder, processStripeGlobalTopup } from '../services/viorisApi';
 import type {
+  DemoPreset,
   EscrowTransactionEntry,
   PayOSOrderResult,
   RegionCode,
@@ -26,6 +28,8 @@ interface WalletVipTabProps {
   region: RegionCode;
   wallet: WalletProfile;
   transactions: EscrowTransactionEntry[];
+  activeDemoPreset?: DemoPreset;
+  onDemoLogin: (preset: DemoPreset) => Promise<WalletProfile | null>;
   onAddCredits: (
     credits: number,
     method: 'PAYOS_TOPUP' | 'STRIPE_TOPUP',
@@ -36,6 +40,13 @@ interface WalletVipTabProps {
   onActivateVip: () => boolean;
   onTrigger2AmAlarm: () => void;
 }
+
+const DEMO_PROFILE_OPTIONS: Array<{ preset: DemoPreset; label: string }> = [
+  { preset: 'BUYER_VN', label: 'Minh Quân · VN' },
+  { preset: 'SELLER_VN', label: 'Thảo Vy · VN' },
+  { preset: 'BUYER_US', label: 'Alex · US' },
+  { preset: 'SELLER_UK', label: 'Oliver · UK' },
+];
 
 const CREDIT_PACKS = [
   { credits: 100, vnd: 100000, usd: 3.99, gbp: 3.1 },
@@ -115,6 +126,8 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   region,
   wallet,
   transactions,
+  activeDemoPreset = 'BUYER_VN',
+  onDemoLogin,
   onAddCredits,
   onActivateVip,
   onTrigger2AmAlarm,
@@ -125,6 +138,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   );
   const [selectedPackIdx, setSelectedPackIdx] = useState<number>(1);
   const [isCreatingQr, setIsCreatingQr] = useState<boolean>(false);
+  const [isSwitchingDemo, setIsSwitchingDemo] = useState<boolean>(false);
   const [payosOrder, setPayosOrder] = useState<PayOSOrderResult | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
 
@@ -214,7 +228,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                   CR ({t('wallet.creditsUnit')})
                 </span>
               </div>
-              <p className="mt-1 truncate font-mono text-[10.5px] text-zinc-400">
+              <p className="mt-1 break-words font-mono text-[10.5px] leading-tight text-zinc-400">
                 {wallet.fullName} · {wallet.email}
               </p>
             </div>
@@ -275,6 +289,52 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
               )}
             </div>
           </div>
+
+          {/* Demo Profile Switcher wired to POST /api/v1/auth/demo-login */}
+          <div className="mt-2.5 rounded-[12px] border border-zinc-800 bg-[#09090B] p-2.5">
+            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-zinc-400">
+              <span className="flex items-center gap-1.5 font-semibold text-zinc-300">
+                <UserCircle2 className="h-3.5 w-3.5 text-[#F59E0B]" />
+                <span>{t('wallet.demoAccountTitle')}</span>
+              </span>
+              {isSwitchingDemo && (
+                <span className="text-[#F59E0B]">{t('wallet.demoSyncing')}</span>
+              )}
+            </div>
+            <div className="v-grid-2 gap-1.5">
+              {DEMO_PROFILE_OPTIONS.map((opt) => {
+                const active = opt.preset === activeDemoPreset;
+                return (
+                  <button
+                    key={opt.preset}
+                    type="button"
+                    disabled={isSwitchingDemo}
+                    onClick={async () => {
+                      void triggerLightTap();
+                      setIsSwitchingDemo(true);
+                      const updated = await onDemoLogin(opt.preset);
+                      setIsSwitchingDemo(false);
+                      if (updated) {
+                        showToast(
+                          t('wallet.demoSwitchedToast', {
+                            name: updated.fullName,
+                            credits: updated.credits,
+                          })
+                        );
+                      }
+                    }}
+                    className={`min-h-[32px] rounded-[8px] border px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                      active
+                        ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
+                        : 'border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </article>
 
@@ -294,8 +354,12 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
               {t('wallet.topupTitle')}
             </h2>
           </div>
-          <span className="font-mono text-[10px] text-zinc-400">
-            {region === 'VN' ? 'VN · VND ₫' : region === 'UK' ? 'UK · GBP £' : 'US · USD $'}
+          <span className="shrink-0 font-mono text-[10px] font-semibold text-zinc-300">
+            {gateway === 'payos'
+              ? 'VN · VND ₫'
+              : region === 'UK'
+                ? 'UK · GBP £'
+                : 'US · USD $'}
           </span>
         </div>
 
@@ -379,7 +443,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                     <p className="font-bold text-[#10B981]">
                       VietQR · BIN {payosOrder.payment.bin}
                     </p>
-                    <p className="truncate text-zinc-200">
+                    <p className="break-words text-zinc-200">
                       {payosOrder.payment.accountName}
                     </p>
                     <p className="text-zinc-400">
@@ -392,7 +456,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                         {new Intl.NumberFormat('vi-VN').format(payosOrder.payment.amount)}₫
                       </span>
                     </p>
-                    <p className="truncate text-zinc-400">
+                    <p className="break-words text-zinc-400">
                       {isVi ? 'ND:' : 'Memo:'}{' '}
                       <span className="text-[#F4F4F5]">{payosOrder.payment.description}</span>
                     </p>
@@ -537,14 +601,14 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                           positive ? 'text-[#10B981]' : 'text-[#F59E0B]'
                         }`}
                       />
-                      <span className="truncate font-mono text-[10px] font-bold text-zinc-400">
+                      <span className="font-mono text-[10px] font-bold text-zinc-400">
                         {tx.type}
                       </span>
                       <span className="font-mono text-[9.5px] text-zinc-500">
                         · {labelTime}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate font-sans text-[12px] text-[#F4F4F5]">
+                    <p className="mt-0.5 font-sans text-[12px] leading-snug text-[#F4F4F5]">
                       {tx.description}
                     </p>
                   </div>

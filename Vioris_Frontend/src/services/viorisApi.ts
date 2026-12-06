@@ -4,13 +4,14 @@ import { PRESET_FAIR_MEET_CALCULATION } from '../data/fairMeetPresets';
 import { VERIFIED_SAFE_HUBS } from '../data/safeExchangeHubs';
 import type {
   C2CListing,
+  CreateTradePayload,
   CurrencyCode,
+  DemoPreset,
   DropCatalogItem,
   EscrowTransactionEntry,
   FairMeetCalculation,
-  FairMeetRoute,
-  FriendParticipant,
   PayOSOrderResult,
+  QueuedSlotEntry,
   RegionCode,
   SafeExchangeHub,
   WalletProfile,
@@ -29,7 +30,7 @@ function apiUrl(path: string): string {
 async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
-  timeoutMs = 5000
+  timeoutMs = 5500
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -74,117 +75,538 @@ export async function probeLivePopmartScrape(
     return {
       fromBackend: false,
       httpStatus: 200,
-      latencyMs: 36 + Math.floor(Math.random() * 14),
+      latencyMs: 38,
       tlsProfile: 'Safari iOS 18.5 (JA4 Spoofed)',
       usedProtocol: 'HTTP/2.0',
     };
   }
 }
 
-function inferImageFromBackendTarget(category: string, name: string): string {
-  const low = `${category} ${name}`.toLowerCase();
-  if (low.includes('concert') || low.includes('atsh') || low.includes('tour')) {
-    return '/images/concert-vip-ticket.jpg';
+/* ============================================================================
+ * 1. Quick Demo Auth & Wallet (POST /api/v1/auth/demo-login, /auth/demo-users)
+ * ============================================================================ */
+
+export interface DemoLoginResponse {
+  fromBackend: boolean;
+  demoToken?: string;
+  user: {
+    id: string;
+    email: string;
+    fullName: string;
+    tier: 'FREE' | 'VIP' | 'PRO';
+    credits: number;
+    countryCode: RegionCode;
+    preferredCurrency: CurrencyCode;
+    defaultLat?: number;
+    defaultLng?: number;
+  };
+}
+
+export async function demoLoginApi(params: {
+  preset?: DemoPreset;
+  email?: string;
+  fullName?: string;
+  countryCode?: RegionCode;
+  preferredCurrency?: CurrencyCode;
+  resetCredits?: boolean;
+}): Promise<DemoLoginResponse | null> {
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/auth/demo-login'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      },
+      4500
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline || !data?.user) {
+      throw new Error('Auth offline');
+    }
+    return {
+      fromBackend: true,
+      demoToken: data.demoToken ? String(data.demoToken) : undefined,
+      user: {
+        id: String(data.user.id),
+        email: String(data.user.email),
+        fullName: String(data.user.fullName || 'Vioris Collector'),
+        tier: (String(data.user.tier || 'FREE') as 'FREE' | 'VIP' | 'PRO'),
+        credits: Number(data.user.credits ?? 100),
+        countryCode: (String(data.user.countryCode || 'VN') as RegionCode) || 'VN',
+        preferredCurrency: (String(data.user.preferredCurrency || 'VND') as CurrencyCode) || 'VND',
+        defaultLat: data.user.defaultLat ? Number(data.user.defaultLat) : undefined,
+        defaultLng: data.user.defaultLng ? Number(data.user.defaultLng) : undefined,
+      },
+    };
+  } catch {
+    return null;
   }
+}
+
+export async function fetchWalletProfile(userId?: string): Promise<WalletProfile | null> {
+  if (!userId || userId.startsWith('local-')) return null;
+  try {
+    const res = await fetchWithTimeout(apiUrl(`/api/v1/wallet/${encodeURIComponent(userId)}`), {}, 3500);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline || !data?.user) {
+      throw new Error('Wallet unavailable');
+    }
+    const transactions: EscrowTransactionEntry[] = Array.isArray(data.transactions)
+      ? data.transactions.map((tx: Record<string, unknown>) => ({
+          id: String(tx.id),
+          type: String(tx.type || 'TOPUP') as EscrowTransactionEntry['type'],
+          amount: Number(tx.amount || 0),
+          balanceAfter: tx.balanceAfter !== undefined ? Number(tx.balanceAfter) : undefined,
+          currency: (tx.currency as CurrencyCode | undefined) || 'VND',
+          amountFiat: tx.amountFiat !== undefined ? Number(tx.amountFiat) : undefined,
+          description: String(tx.description || ''),
+          createdAt: String(tx.createdAt || new Date().toISOString()),
+          referenceId: tx.referenceId ? String(tx.referenceId) : undefined,
+        }))
+      : [];
+
+    return {
+      userId: String(data.user.id),
+      fullName: String(data.user.fullName || 'Vioris Collector'),
+      email: String(data.user.email || 'member@vioris.io'),
+      tier: (String(data.user.tier || 'FREE') as 'FREE' | 'VIP' | 'PRO'),
+      credits: Number(data.user.credits ?? 100),
+      countryCode: (String(data.user.countryCode || 'VN') as RegionCode) || 'VN',
+      preferredCurrency: (String(data.user.preferredCurrency || 'VND') as CurrencyCode) || 'VND',
+      source: 'VIORIS_BACKEND',
+      transactions,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* ============================================================================
+ * 2. Live Drop Feed & Concerts (GET /api/v1/popmart/targets + GET /api/v1/concerts)
+ * ============================================================================ */
+
+function inferImageFromTarget(category: string, name: string): string {
+  const low = `${category} ${name}`.toLowerCase();
   if (low.includes('crybaby')) return '/images/crybaby-plush.jpg';
   if (low.includes('baby three')) return '/images/baby-three.jpg';
   if (low.includes('skullpanda')) return '/images/skullpanda-figure.jpg';
+  if (
+    low.includes('concert') ||
+    low.includes('atsh') ||
+    low.includes('tour') ||
+    low.includes('ticket') ||
+    low.includes('melon') ||
+    low.includes('ticketbox')
+  ) {
+    return '/images/concert-vip-ticket.jpg';
+  }
   if (low.includes('energy') || low.includes('zimomo') || low.includes('fortune')) {
     return '/images/labubu-energy.jpg';
   }
   return '/images/labubu-macaron.jpg';
 }
 
+const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
+  {
+    id: 'sku-concert-aespa-gb',
+    rank: 51,
+    brand: 'Melon Ticket Global',
+    category: 'CONCERT_TICKETS',
+    nameVi: 'aespa LIVE TOUR SYNK : Complæxity (The O2 Arena, London)',
+    nameEn: 'aespa LIVE TOUR SYNK : Complæxity (The O2 Arena, London)',
+    skuCode: 'MELON-AESPA-SYNK-GB',
+    retailPlatform: 'Melon Ticket Global / AXS UK',
+    resaleSource: 'StubHub UK',
+    platformCountry: 'UK',
+    retailPriceVnd: 5236000,
+    resalePriceVnd: 6588000,
+    profitVnd: 1352000,
+    roiPct: 26,
+    imageUrl: '/images/concert-vip-ticket.jpg',
+    status: 'LIVE_DROP',
+    countdownSec: 0,
+    stockLabel: 12,
+    capturedCartUrl: null,
+  },
+  {
+    id: 'sku-concert-or-us',
+    rank: 52,
+    brand: 'Melon Ticket Global',
+    category: 'CONCERT_TICKETS',
+    nameVi: 'Olivia Rodrigo - The Unraveled Tour (Barclays Center, NYC)',
+    nameEn: 'Olivia Rodrigo - The Unraveled Tour (Barclays Center, NYC)',
+    skuCode: 'MELON-OR-NYC-US',
+    retailPlatform: 'Melon Ticket Global / Ticketmaster US',
+    resaleSource: 'Ticketmaster Resale',
+    platformCountry: 'US',
+    retailPriceVnd: 12414000,
+    resalePriceVnd: 13500000,
+    profitVnd: 1086000,
+    roiPct: 9,
+    imageUrl: '/images/concert-vip-ticket.jpg',
+    status: 'LIVE_DROP',
+    countdownSec: 0,
+    stockLabel: 4,
+    capturedCartUrl: null,
+  },
+  {
+    id: 'sku-concert-ga-us',
+    rank: 53,
+    brand: 'Melon Ticket Global',
+    category: 'CONCERT_TICKETS',
+    nameVi: 'Gracie Abrams - The Look at My Life Tour (Kia Forum, LA)',
+    nameEn: 'Gracie Abrams - The Look at My Life Tour (Kia Forum, LA)',
+    skuCode: 'MELON-GA-LA-US',
+    retailPlatform: 'Melon Ticket Global / Ticketmaster US',
+    resaleSource: 'SeatGeek US',
+    platformCountry: 'US',
+    retailPriceVnd: 4785000,
+    resalePriceVnd: 5200000,
+    profitVnd: 415000,
+    roiPct: 9,
+    imageUrl: '/images/concert-vip-ticket.jpg',
+    status: 'LIVE_DROP',
+    countdownSec: 0,
+    stockLabel: 8,
+    capturedCartUrl: null,
+  },
+  {
+    id: 'sku-concert-iu-global',
+    rank: 54,
+    brand: 'Melon Ticket Global',
+    category: 'CONCERT_TICKETS',
+    nameVi: 'IU HEREH World Tour Encore (Melon Ticket Global)',
+    nameEn: 'IU HEREH World Tour Encore (Melon Ticket Global)',
+    skuCode: 'MELON-IU-HEREH-GLOBAL',
+    retailPlatform: 'Melon Ticket Global',
+    resaleSource: 'Viagogo Global',
+    platformCountry: 'US',
+    retailPriceVnd: 3750000,
+    resalePriceVnd: 4800000,
+    profitVnd: 1050000,
+    roiPct: 28,
+    imageUrl: '/images/concert-vip-ticket.jpg',
+    status: 'UPCOMING_DROP',
+    countdownSec: 1840,
+    stockLabel: 0,
+    capturedCartUrl: null,
+  },
+];
+
+function mapBackendTargetRow(
+  row: Record<string, unknown>,
+  idx: number,
+  localBySku: Map<string, DropCatalogItem>,
+  forceConcertCategory = false
+): DropCatalogItem {
+  const rawSku = String(row.skuId || row.spuExtId || `VIORIS-${idx + 1}`).trim();
+  const matched = localBySku.get(rawSku);
+  const nameVi = String(row.name || matched?.nameVi || `Collectible #${idx + 1}`);
+  const rawCat = String(row.category || '');
+  const platform = String(row.platform || '').toUpperCase();
+  const isConcert =
+    forceConcertCategory ||
+    platform === 'TICKETBOX' ||
+    platform === 'MELON_TICKET' ||
+    rawCat.toLowerCase().includes('concert') ||
+    nameVi.toLowerCase().includes('concert');
+
+  const category: 'ART_TOYS' | 'CONCERT_TICKETS' = isConcert
+    ? 'CONCERT_TICKETS'
+    : 'ART_TOYS';
+
+  const baseUsd = Number(row.basePriceUsd || 0);
+  const retailVnd = Number(
+    row.retailPriceVnd || matched?.retailPriceVnd || (baseUsd > 0 ? Math.round(baseUsd * 25862) : 420000)
+  );
+  const resaleVnd = Number(
+    row.resaleRefVnd || matched?.resalePriceVnd || Math.round(retailVnd * 1.25)
+  );
+  const stockStatus = String(row.stockStatus || 'OUT_OF_STOCK');
+  const availableBoxes = Number(row.availableBoxes || 0);
+  const isLive =
+    stockStatus === 'IN_STOCK' || stockStatus === 'LOW_STOCK' || availableBoxes > 0;
+  const queues = (row.smartQueues as Array<{ checkoutUrl?: string }> | undefined) ?? [];
+  const alerts = (row.dropAlertLogs as Array<{ checkoutUrl?: string }> | undefined) ?? [];
+  const capturedCartUrl =
+    queues.find((q) => q.checkoutUrl)?.checkoutUrl ||
+    alerts.find((a) => a.checkoutUrl)?.checkoutUrl ||
+    null;
+
+  return {
+    id: matched?.id || String(row.id || `sku-be-${idx + 1}`),
+    backendId: String(row.id),
+    rank: matched?.rank ?? idx + 1,
+    brand: isConcert
+      ? platform === 'MELON_TICKET'
+        ? 'Melon Ticket Global'
+        : 'Ticketbox VN'
+      : rawCat || matched?.brand || 'POP MART',
+    category,
+    nameVi,
+    nameEn: matched?.nameEn || nameVi,
+    skuCode: matched?.skuCode || rawSku,
+    retailPlatform: String(row.sourceChannel || matched?.retailPlatform || platform || 'Pop Mart'),
+    resaleSource: matched?.resaleSource || 'StockX',
+    platformCountry: (String(row.countryCode || 'US') as RegionCode) || 'US',
+    retailPriceVnd: Math.round(retailVnd),
+    resalePriceVnd: Math.round(resaleVnd),
+    profitVnd: Math.round(resaleVnd - retailVnd),
+    roiPct: retailVnd > 0 ? Math.round(((resaleVnd - retailVnd) / retailVnd) * 100) : 0,
+    imageUrl: inferImageFromTarget(rawCat || platform, nameVi),
+    status: isLive ? 'LIVE_DROP' : matched?.status || 'UPCOMING_DROP',
+    countdownSec: isLive ? 0 : matched?.countdownSec || 900 + idx * 120,
+    stockLabel: isLive ? Math.max(1, availableBoxes || matched?.stockLabel || 2) : 0,
+    capturedCartUrl,
+  };
+}
+
 export interface LiveDropFeedResponse {
   items: DropCatalogItem[];
   source: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT';
-  discoveredUserIds: { vipUserId?: string; memberUserId?: string };
+  concertCount: number;
 }
 
-/**
- * Fetches GET /api/v1/popmart/targets from Quân's Vioris Backend and merges
- * live inventory / real SKU codes / queue priority with local commercial assets.
- */
 export async function fetchLiveDropFeed(
-  region?: RegionCode
+  currency: CurrencyCode = 'USD'
 ): Promise<LiveDropFeedResponse> {
+  const localBySku = new Map<string, DropCatalogItem>(
+    [...CATALOG_50_SKUS, ...OFFLINE_INTL_CONCERT_EXTRAS].map((s) => [s.skuCode, s])
+  );
+
   try {
-    const query = region && region !== 'US' ? '' : '';
-    const res = await fetchWithTimeout(apiUrl(`/api/v1/popmart/targets${query}`), {}, 3500);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    if (!data?.success || data?.backendOffline || !Array.isArray(data?.targets) || data.targets.length === 0) {
-      throw new Error('Backend targets unavailable');
+    const [targetsRes, concertsRes] = await Promise.all([
+      fetchWithTimeout(apiUrl('/api/v1/popmart/targets'), {}, 4000),
+      fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), {}, 4000),
+    ]);
+
+    const targetsData = targetsRes.ok ? await targetsRes.json() : null;
+    const concertsData = concertsRes.ok ? await concertsRes.json() : null;
+
+    const targetRows: Record<string, unknown>[] =
+      targetsData?.success && !targetsData?.backendOffline && Array.isArray(targetsData?.targets)
+        ? targetsData.targets
+        : [];
+    const concertRows: Record<string, unknown>[] =
+      concertsData?.success && !concertsData?.backendOffline && Array.isArray(concertsData?.concerts)
+        ? concertsData.concerts
+        : [];
+
+    if (targetRows.length === 0 && concertRows.length === 0) {
+      throw new Error('Backend targets and concerts unavailable');
     }
 
-    const vipUserId: string | undefined = data.targets[0]?.userId || undefined;
-    let memberUserId: string | undefined;
-    for (const q of data.targets[0]?.smartQueues ?? []) {
-      if (q.userId && q.userId !== vipUserId) {
-        memberUserId = q.userId;
-        break;
-      }
-    }
+    const mappedMap = new Map<string, DropCatalogItem>();
+    targetRows.forEach((row, idx) => {
+      const item = mapBackendTargetRow(row, idx, localBySku, false);
+      mappedMap.set(item.backendId || item.skuCode, item);
+    });
+    concertRows.forEach((row, idx) => {
+      const item = mapBackendTargetRow(row, targetRows.length + idx, localBySku, true);
+      mappedMap.set(item.backendId || item.skuCode, item);
+    });
 
-    const localBySku = new Map(CATALOG_50_SKUS.map((s) => [s.skuCode, s]));
-    const mapped: DropCatalogItem[] = data.targets.map((row: Record<string, unknown>, idx: number) => {
-      const skuId = String(row.skuId || `VIORIS-${idx + 1}`).trim();
-      const matched = localBySku.get(skuId) || CATALOG_50_SKUS[idx];
-      const nameVi = String(row.name || matched?.nameVi || `Collectible #${idx + 1}`);
-      const rawCat = String(row.category || '');
-      const category: 'ART_TOYS' | 'CONCERT_TICKETS' =
-        rawCat.toLowerCase().includes('concert') || nameVi.toLowerCase().includes('concert')
-          ? 'CONCERT_TICKETS'
-          : 'ART_TOYS';
-      const retailVnd = Number(row.retailPriceVnd || matched?.retailPriceVnd || 420000);
-      const resaleVnd = Number(row.resaleRefVnd || matched?.resalePriceVnd || retailVnd);
-      const stockStatus = String(row.stockStatus || 'OUT_OF_STOCK');
-      const availableBoxes = Number(row.availableBoxes || 0);
-      const isLive = stockStatus === 'IN_STOCK' || stockStatus === 'LOW_STOCK' || availableBoxes > 0;
-      const alerts = (row.dropAlertLogs as Array<{ checkoutUrl?: string }> | undefined) ?? [];
-      const queues = (row.smartQueues as Array<{ checkoutUrl?: string }> | undefined) ?? [];
-      const capturedCartUrl =
-        queues.find((q) => q.checkoutUrl)?.checkoutUrl ||
-        alerts.find((a) => a.checkoutUrl)?.checkoutUrl ||
-        null;
-
-      return {
-        id: matched?.id || String(row.id || `sku-${idx + 1}`),
-        backendId: String(row.id),
-        rank: matched?.rank ?? idx + 1,
-        brand: rawCat || matched?.brand || 'POP MART',
-        category,
-        nameVi,
-        nameEn: matched?.nameEn || nameVi,
-        skuCode: matched?.skuCode || skuId,
-        retailPlatform: String(row.sourceChannel || matched?.retailPlatform || 'Pop Mart Official'),
-        resaleSource: matched?.resaleSource || 'StockX',
-        platformCountry: (String(row.countryCode || 'US') as RegionCode) || 'US',
-        retailPriceVnd: Math.round(retailVnd),
-        resalePriceVnd: Math.round(resaleVnd),
-        profitVnd: Math.round(resaleVnd - retailVnd),
-        roiPct: retailVnd > 0 ? Math.round(((resaleVnd - retailVnd) / retailVnd) * 100) : 0,
-        imageUrl: String(row.imageUrl || matched?.imageUrl || inferImageFromBackendTarget(rawCat, nameVi)),
-        status: isLive ? 'LIVE_DROP' : matched?.status || 'UPCOMING_DROP',
-        countdownSec: isLive ? 0 : matched?.countdownSec || 900 + idx * 120,
-        stockLabel: isLive ? Math.max(1, availableBoxes || matched?.stockLabel || 2) : 0,
-        capturedCartUrl,
-      };
+    const merged = Array.from(mappedMap.values());
+    merged.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'LIVE_DROP' ? -1 : 1;
+      return b.roiPct - a.roiPct;
     });
 
     return {
-      items: mapped,
+      items: merged,
       source: 'VIORIS_BACKEND',
-      discoveredUserIds: { vipUserId, memberUserId },
+      concertCount: merged.filter((x) => x.category === 'CONCERT_TICKETS').length,
     };
   } catch {
+    const offline = [...CATALOG_50_SKUS, ...OFFLINE_INTL_CONCERT_EXTRAS];
+    offline.sort((a, b) => {
+      if (a.status !== b.status) return a.status === 'LIVE_DROP' ? -1 : 1;
+      return b.roiPct - a.roiPct;
+    });
     return {
-      items: CATALOG_50_SKUS,
+      items: offline,
       source: 'LOCAL_SNAPSHOT',
-      discoveredUserIds: {},
+      concertCount: offline.filter((x) => x.category === 'CONCERT_TICKETS').length,
     };
   }
 }
+
+export async function scanAllConcertsApi(currency: CurrencyCode = 'USD'): Promise<{
+  fromBackend: boolean;
+  concerts: DropCatalogItem[];
+}> {
+  try {
+    await fetchWithTimeout(apiUrl('/api/v1/concerts/scan-all'), { method: 'POST' }, 6000);
+    const listRes = await fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), {}, 4000);
+    if (!listRes.ok) throw new Error(`HTTP ${listRes.status}`);
+    const listData = await listRes.json();
+    if (!listData?.success || !Array.isArray(listData?.concerts)) {
+      throw new Error('Concerts list failed');
+    }
+    const localBySku = new Map<string, DropCatalogItem>(
+      [...CATALOG_50_SKUS, ...OFFLINE_INTL_CONCERT_EXTRAS].map((s) => [s.skuCode, s])
+    );
+    return {
+      fromBackend: true,
+      concerts: listData.concerts.map((row: Record<string, unknown>, idx: number) =>
+        mapBackendTargetRow(row, idx, localBySku, true)
+      ),
+    };
+  } catch {
+    return {
+      fromBackend: false,
+      concerts: [...CATALOG_50_SKUS, ...OFFLINE_INTL_CONCERT_EXTRAS].filter(
+        (x) => x.category === 'CONCERT_TICKETS'
+      ),
+    };
+  }
+}
+
+/* ============================================================================
+ * 3. SmartQueue Slots (GET /api/v1/queues, POST /queues/join, POST /queues/:id/cancel)
+ * ============================================================================ */
+
+export async function fetchUserSmartQueuesApi(userId?: string): Promise<QueuedSlotEntry[] | null> {
+  if (!userId || userId.startsWith('local-')) return null;
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl(`/api/v1/queues?userId=${encodeURIComponent(userId)}&status=WAITING`),
+      {},
+      3500
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline || !Array.isArray(data?.queues)) {
+      throw new Error('Queues unavailable');
+    }
+
+    const localBySku = new Map(CATALOG_50_SKUS.map((s) => [s.skuCode, s]));
+    return data.queues.map((q: Record<string, unknown>, idx: number) => {
+      const target = (q.target as Record<string, unknown> | undefined) ?? {};
+      const skuCode = String(target.skuId || `SKU-${idx + 1}`);
+      const matched = localBySku.get(skuCode);
+      const nameVi = String(target.name || matched?.nameVi || 'Collectible');
+      return {
+        queueId: String(q.id),
+        skuId: matched?.id || String(q.targetId),
+        targetBackendId: String(q.targetId),
+        skuCode,
+        nameVi,
+        nameEn: matched?.nameEn || nameVi,
+        stockLabel: matched?.stockLabel ?? (String(target.stockStatus) === 'IN_STOCK' ? 2 : 0),
+        profitVnd: matched?.profitVnd ?? 500000,
+        imageUrl: matched?.imageUrl || inferImageFromTarget(String(target.category || ''), nameVi),
+        rank: Number(q.position || idx + 1),
+        stakedCredits: Number(q.creditsStaked || 30),
+        status: q.checkoutUrl ? 'CART_CAPTURED' : 'TRACKING',
+        capturedCartUrl: q.checkoutUrl ? String(q.checkoutUrl) : null,
+        joinedAtIso: String(q.joinedAt || new Date().toISOString()),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function joinSmartQueueApi(params: {
+  userId?: string;
+  targetBackendId?: string;
+  creditsStaked?: number;
+}): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  queueId?: string;
+  position?: number;
+  remainingCredits?: number;
+  error?: string;
+  statusCode?: number;
+}> {
+  const { userId, targetBackendId, creditsStaked = 30 } = params;
+  if (userId && !userId.startsWith('local-') && targetBackendId) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/queues/join'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId,
+            targetId: targetBackendId,
+            creditsStaked,
+            autoReserve: true,
+          }),
+        },
+        4500
+      );
+      const data = await res.json();
+      if (!data?.backendOffline) {
+        if (!res.ok) {
+          return {
+            ok: false,
+            fromBackend: true,
+            error: data?.error || `HTTP ${res.status}`,
+            statusCode: res.status,
+          };
+        }
+        return {
+          ok: true,
+          fromBackend: true,
+          queueId: data.queue?.id ? String(data.queue.id) : undefined,
+          position: data.queue?.position ? Number(data.queue.position) : 2,
+          remainingCredits:
+            data.remainingCredits !== undefined ? Number(data.remainingCredits) : undefined,
+        };
+      }
+    } catch {
+      // Backend unreachable -> offline queue simulation
+    }
+  }
+
+  return {
+    ok: true,
+    fromBackend: false,
+    queueId: `local-q-${Date.now()}`,
+    position: 2,
+  };
+}
+
+export async function cancelSmartQueueApi(
+  queueId?: string
+): Promise<{ ok: boolean; fromBackend: boolean; refundedCredits?: number; newBalance?: number }> {
+  if (queueId && !queueId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl(`/api/v1/queues/${encodeURIComponent(queueId)}/cancel`),
+        { method: 'POST' },
+        4000
+      );
+      const data = await res.json();
+      if (res.ok && data?.success && !data?.backendOffline) {
+        return {
+          ok: true,
+          fromBackend: true,
+          refundedCredits: Number(data.refundedCredits || 30),
+          newBalance: data.newBalance !== undefined ? Number(data.newBalance) : undefined,
+        };
+      }
+    } catch {
+      // Fallback cleanly offline
+    }
+  }
+
+  return {
+    ok: true,
+    fromBackend: false,
+    refundedCredits: 30,
+  };
+}
+
+/* ============================================================================
+ * 4. C2C Listings & Safe Exchange Hubs (70 Venues VN/US/UK, 20+ Trades)
+ * ============================================================================ */
 
 export async function fetchPartnerVenues(
   countryCode?: RegionCode
@@ -211,9 +633,12 @@ export async function fetchPartnerVenues(
       rating: Number(v.rating || 4.5),
       parkingNote: String(v.securityNote || v.openHours || 'Verified CCTV & mall security'),
       googlePlaceId: v.googlePlaceId ? String(v.googlePlaceId) : undefined,
+      googleMapsUrl:
+        v.googleMapsUrl
+          ? String(v.googleMapsUrl)
+          : `https://www.google.com/maps/dir/?api=1&destination=${Number(v.latitude)},${Number(v.longitude)}`,
     }));
 
-    // Merge with any US/UK hubs if backend currently only seeded VN cafes (< 65 total)
     const combined =
       mapped.length >= 65
         ? mapped
@@ -265,7 +690,7 @@ export async function fetchC2CListings(
         const title = String(row.title || 'Collectible Listing');
 
         return {
-          id: `be-${String(row.id || idx + 1)}`,
+          id: String(row.id || `be-trade-${idx + 1}`),
           backendId: String(row.id),
           sellerId: row.sellerId ? String(row.sellerId) : undefined,
           skuId: String(row.targetId || `sku-${idx + 1}`),
@@ -288,21 +713,16 @@ export async function fetchC2CListings(
           priceUsd: Number(breakdown.USD || row.basePriceUsd || 25),
           priceGbp: Number(breakdown.GBP || Number(row.basePriceUsd || 25) * 0.765),
           condition: String(row.condition || 'SEALED'),
-          imageUrl: String(
-            target.imageUrl || inferImageFromBackendTarget(String(target.category || ''), title)
-          ),
+          imageUrl: inferImageFromTarget(String(target.category || ''), title),
           verified: true,
         };
       }
     );
 
-    // Keep full 20 Drive listings appended after live backend listings if backend only seeded 3 sample rows
-    const merged =
-      backendListings.length >= 10
-        ? backendListings
-        : [...backendListings, ...C2C_LISTINGS.slice(0, 20 - backendListings.length)];
-
-    return { listings: merged, source: 'VIORIS_BACKEND' };
+    return {
+      listings: backendListings.length >= 10 ? backendListings : [...backendListings, ...C2C_LISTINGS],
+      source: 'VIORIS_BACKEND',
+    };
   } catch {
     return {
       listings: C2C_LISTINGS,
@@ -311,42 +731,586 @@ export async function fetchC2CListings(
   }
 }
 
-export async function fetchWalletProfile(userId?: string): Promise<WalletProfile | null> {
-  if (!userId) return null;
-  try {
-    const res = await fetchWithTimeout(apiUrl(`/api/v1/wallet/${encodeURIComponent(userId)}`), {}, 3500);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    if (!data?.success || data?.backendOffline || !data?.user) {
-      throw new Error('Wallet unavailable');
+export async function createC2CListingApi(
+  payload: CreateTradePayload,
+  sellerName: string
+): Promise<{ listing: C2CListing; fromBackend: boolean }> {
+  const {
+    sellerId,
+    targetId,
+    title,
+    description,
+    listingType,
+    condition,
+    price,
+    currency,
+    countryCode,
+    districtLabel,
+    city,
+    skuCode,
+    wantedNote,
+    meetupLat,
+    meetupLng,
+  } = payload;
+
+  if (sellerId && !sellerId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/trades'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sellerId,
+            targetId,
+            title,
+            description,
+            listingType,
+            condition,
+            price,
+            currency,
+            countryCode,
+            wantedNote,
+            meetupLat,
+            meetupLng,
+          }),
+        },
+        4500
+      );
+      const data = await res.json();
+      if (res.ok && data?.success && data?.listing && !data?.backendOffline) {
+        const l = data.listing;
+        const breakdown = l.priceBreakdown || {};
+        return {
+          fromBackend: true,
+          listing: {
+            id: String(l.id),
+            backendId: String(l.id),
+            sellerId: String(l.sellerId),
+            skuId: String(l.targetId || skuCode),
+            skuCode,
+            countryCode,
+            city,
+            type: listingType === 'TRADE' ? 'TRADE' : 'PASS',
+            titleEn: title,
+            titleVi: title,
+            descriptionEn: description,
+            descriptionVi: description,
+            wantsEn: wantedNote,
+            wantsVi: wantedNote,
+            sellerName,
+            sellerAvatar: sellerName.slice(0, 2).toUpperCase() || 'ME',
+            district: districtLabel,
+            latitude: meetupLat,
+            longitude: meetupLng,
+            priceVnd: Math.round(Number(breakdown.VND || (currency === 'VND' ? price : price * 25862))),
+            priceUsd: Number(breakdown.USD || (currency === 'USD' ? price : price / 25862)),
+            priceGbp: Number(breakdown.GBP || (currency === 'GBP' ? price : price / 33783)),
+            condition,
+            imageUrl: inferImageFromTarget(skuCode, title),
+            verified: true,
+          },
+        };
+      }
+    } catch {
+      // Fallback locally
     }
-    const transactions: EscrowTransactionEntry[] = Array.isArray(data.transactions)
-      ? data.transactions.map((tx: Record<string, unknown>) => ({
-          id: String(tx.id),
-          type: (String(tx.type || 'TOPUP') as EscrowTransactionEntry['type']),
-          amount: Number(tx.amount || 0),
-          balanceAfter: tx.balanceAfter !== undefined ? Number(tx.balanceAfter) : undefined,
-          currency: (tx.currency as CurrencyCode | undefined) || 'VND',
-          amountFiat: tx.amountFiat !== undefined ? Number(tx.amountFiat) : undefined,
-          description: String(tx.description || ''),
-          createdAt: String(tx.createdAt || new Date().toISOString()),
-          referenceId: tx.referenceId ? String(tx.referenceId) : undefined,
-        }))
-      : [];
+  }
+
+  const priceVnd =
+    currency === 'VND'
+      ? Math.round(price)
+      : currency === 'GBP'
+        ? Math.round(price * 33783)
+        : Math.round(price * 25862);
+
+  return {
+    fromBackend: false,
+    listing: {
+      id: `local-c2c-${Date.now()}`,
+      sellerId,
+      skuId: targetId || skuCode,
+      skuCode,
+      countryCode,
+      city,
+      type: listingType === 'TRADE' ? 'TRADE' : 'PASS',
+      titleEn: title,
+      titleVi: title,
+      descriptionEn: description,
+      descriptionVi: description,
+      wantsEn: wantedNote,
+      wantsVi: wantedNote,
+      sellerName,
+      sellerAvatar: sellerName.slice(0, 2).toUpperCase() || 'ME',
+      district: districtLabel,
+      latitude: meetupLat,
+      longitude: meetupLng,
+      priceVnd,
+      priceUsd: currency === 'USD' ? price : Number((priceVnd / 25862).toFixed(2)),
+      priceGbp: currency === 'GBP' ? price : Number((priceVnd / 33783).toFixed(2)),
+      condition,
+      imageUrl: inferImageFromTarget(skuCode, title),
+      verified: true,
+    },
+  };
+}
+
+/* ============================================================================
+ * 5. Privacy-Safe 2-Person Fair-Meet Calculation, Booking Escrow & Confirm/NoShow
+ * ============================================================================ */
+
+export async function calculateTwoPersonFairMeet(params: {
+  seller: {
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
+  buyer: {
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
+  hub: SafeExchangeHub;
+}): Promise<FairMeetCalculation> {
+  const { seller, buyer, hub } = params;
+  const started = performance.now();
+
+  // Privacy: Try Quân's backend POST /api/v1/fair-meet/calculate OR public OSRM Table API.
+  // Never store or emit private origin lat/lng in FairMeetCalculation!
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/fair-meet/calculate'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          participants: [
+            { id: 'seller', name: seller.name, latitude: seller.latitude, longitude: seller.longitude },
+            { id: 'buyer', name: buyer.name, latitude: buyer.latitude, longitude: buyer.longitude },
+          ],
+        }),
+      },
+      4500
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.success && !data?.backendOffline && data?.bestCafe) {
+        const estimates = (data.travelEstimates || data.routes || []) as Array<
+          Record<string, unknown>
+        >;
+        const sEst = estimates[0] ?? {};
+        const bEst = estimates[1] ?? {};
+        const cafe = data.bestCafe;
+        const cafeLat = Number(cafe.latitude);
+        const cafeLng = Number(cafe.longitude);
+
+        return {
+          source: 'VIORIS_BACKEND',
+          privacyProtected: true,
+          computedInMs: Number(data.computedInMs || Math.round(performance.now() - started)),
+          bestCafe: {
+            id: String(cafe.id),
+            name: String(cafe.name),
+            brand: String(cafe.brand || 'Safe Hub'),
+            address: String(cafe.address || ''),
+            district: String(cafe.district || ''),
+            city: cafe.city ? String(cafe.city) : undefined,
+            countryCode: (cafe.countryCode as RegionCode) || undefined,
+            latitude: cafeLat,
+            longitude: cafeLng,
+            rating: Number(cafe.rating || 4.7),
+            googleMapsUrl:
+              cafe.googleMapsUrl
+                ? String(cafe.googleMapsUrl)
+                : `https://www.google.com/maps/dir/?api=1&destination=${cafeLat},${cafeLng}`,
+            fairnessMetrics: {
+              fairnessScore: Number(cafe.fairnessMetrics?.fairnessScore ?? 92.4),
+              meanDurationMin: Number(cafe.fairnessMetrics?.meanDurationMin ?? 8.5),
+              maxDiffMin: Number(cafe.fairnessMetrics?.maxDiffMin ?? 2.2),
+              stdDevMin: Number(cafe.fairnessMetrics?.stdDevMin ?? 1.1),
+            },
+          },
+          parties: [
+            {
+              role: 'SELLER',
+              participantId: 'seller',
+              participantName: seller.name,
+              publicDistrict: seller.publicDistrict,
+              avatarCode: seller.avatarCode,
+              durationSec: Number(sEst.durationSec || 450),
+              durationMin: Number(sEst.durationMin || 7.5),
+              distanceMeters: Number(sEst.distanceMeters || 2100),
+              distanceKm: Number(sEst.distanceKm || 2.1),
+            },
+            {
+              role: 'BUYER',
+              participantId: 'buyer',
+              participantName: buyer.name,
+              publicDistrict: buyer.publicDistrict,
+              avatarCode: buyer.avatarCode,
+              durationSec: Number(bEst.durationSec || 510),
+              durationMin: Number(bEst.durationMin || 8.5),
+              distanceMeters: Number(bEst.distanceMeters || 2500),
+              distanceKm: Number(bEst.distanceKm || 2.5),
+            },
+          ],
+        };
+      }
+    }
+  } catch {
+    // Fallback cleanly to OSRM Table API without storing origins
+  }
+
+  try {
+    const url = `${OSRM_PUBLIC_URL}/table/v1/driving/${seller.longitude},${seller.latitude};${buyer.longitude},${buyer.latitude};${hub.longitude},${hub.latitude}?sources=0;1&destinations=2&annotations=duration,distance`;
+    const res = await fetchWithTimeout(url, {}, 5000);
+    if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
+    const data = await res.json();
+    const d0Sec = Number(data?.durations?.[0]?.[0] || 480);
+    const d1Sec = Number(data?.durations?.[1]?.[0] || 520);
+    const dist0M = Number(data?.distances?.[0]?.[0] || 2200);
+    const dist1M = Number(data?.distances?.[1]?.[0] || 2400);
+
+    const m0 = Number((d0Sec / 60).toFixed(1));
+    const m1 = Number((d1Sec / 60).toFixed(1));
+    const meanMin = (m0 + m1) / 2;
+    const maxDiffMin = Math.abs(m0 - m1);
+    const stdDevMin = maxDiffMin / 2;
+    const fairnessScore = Number(
+      Math.max(20, Math.min(99.2, 100 - stdDevMin * 3.5 - meanMin * 0.7)).toFixed(1)
+    );
 
     return {
-      userId: String(data.user.id),
-      fullName: String(data.user.fullName || 'VIP Collector'),
-      email: String(data.user.email || 'vip.hunter@vioris.io'),
-      tier: (String(data.user.tier || 'VIP') as 'FREE' | 'VIP' | 'PRO'),
-      credits: Number(data.user.credits ?? 500),
-      source: 'VIORIS_BACKEND',
-      transactions,
+      source: 'OSRM_PUBLIC_LIVE',
+      privacyProtected: true,
+      computedInMs: Math.round(performance.now() - started),
+      bestCafe: {
+        id: hub.id,
+        name: hub.name,
+        brand: hub.name.split(' ')[0],
+        address: hub.address,
+        district: hub.district || hub.city,
+        city: hub.city,
+        countryCode: hub.countryCode,
+        latitude: hub.latitude,
+        longitude: hub.longitude,
+        rating: hub.rating,
+        googleMapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${hub.latitude},${hub.longitude}`,
+        fairnessMetrics: {
+          fairnessScore,
+          meanDurationMin: Number(meanMin.toFixed(1)),
+          maxDiffMin: Number(maxDiffMin.toFixed(1)),
+          stdDevMin: Number(stdDevMin.toFixed(2)),
+        },
+      },
+      parties: [
+        {
+          role: 'SELLER',
+          participantId: 'seller',
+          participantName: seller.name,
+          publicDistrict: seller.publicDistrict,
+          avatarCode: seller.avatarCode,
+          durationSec: Math.round(d0Sec),
+          durationMin: m0,
+          distanceMeters: Math.round(dist0M),
+          distanceKm: Number((dist0M / 1000).toFixed(2)),
+        },
+        {
+          role: 'BUYER',
+          participantId: 'buyer',
+          participantName: buyer.name,
+          publicDistrict: buyer.publicDistrict,
+          avatarCode: buyer.avatarCode,
+          durationSec: Math.round(d1Sec),
+          durationMin: m1,
+          distanceMeters: Math.round(dist1M),
+          distanceKm: Number((dist1M / 1000).toFixed(2)),
+        },
+      ],
     };
   } catch {
-    return null;
+    const dist0M = Math.max(500, Math.round(haversineMeters(seller, hub)));
+    const dist1M = Math.max(500, Math.round(haversineMeters(buyer, hub)));
+    const m0 = Number(((dist0M / 1000 / 26) * 60).toFixed(1));
+    const m1 = Number(((dist1M / 1000 / 26) * 60).toFixed(1));
+    const meanMin = (m0 + m1) / 2;
+    const diff = Math.abs(m0 - m1);
+    const fairnessScore = Number(Math.max(25, Math.min(98.5, 100 - diff * 2.5 - meanMin * 0.7)).toFixed(1));
+
+    return {
+      source: 'PRESET_STREET_CACHE',
+      privacyProtected: true,
+      computedInMs: 14,
+      bestCafe: {
+        ...PRESET_FAIR_MEET_CALCULATION.bestCafe,
+        id: hub.id,
+        name: hub.name,
+        brand: hub.name.split(' ')[0],
+        address: hub.address,
+        district: hub.district || hub.city,
+        city: hub.city,
+        countryCode: hub.countryCode,
+        latitude: hub.latitude,
+        longitude: hub.longitude,
+        rating: hub.rating,
+        googleMapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${hub.latitude},${hub.longitude}`,
+        fairnessMetrics: {
+          fairnessScore,
+          meanDurationMin: Number(meanMin.toFixed(1)),
+          maxDiffMin: Number(diff.toFixed(1)),
+          stdDevMin: Number((diff / 2).toFixed(2)),
+        },
+      },
+      parties: [
+        {
+          role: 'SELLER',
+          participantId: 'seller',
+          participantName: seller.name,
+          publicDistrict: seller.publicDistrict,
+          avatarCode: seller.avatarCode,
+          durationSec: Math.round(m0 * 60),
+          durationMin: m0,
+          distanceMeters: dist0M,
+          distanceKm: Number((dist0M / 1000).toFixed(2)),
+        },
+        {
+          role: 'BUYER',
+          participantId: 'buyer',
+          participantName: buyer.name,
+          publicDistrict: buyer.publicDistrict,
+          avatarCode: buyer.avatarCode,
+          durationSec: Math.round(m1 * 60),
+          durationMin: m1,
+          distanceMeters: dist1M,
+          distanceKm: Number((dist1M / 1000).toFixed(2)),
+        },
+      ],
+    };
   }
 }
+
+export async function bookFairMeetWithEscrowApi(params: {
+  listing: C2CListing;
+  seller: {
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
+  buyer: {
+    name: string;
+    publicDistrict: string;
+    avatarCode: string;
+    latitude: number;
+    longitude: number;
+  };
+  hub: SafeExchangeHub;
+  buyerId?: string;
+}): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  bookingId: string;
+  buyerNewBalance?: number;
+  fairMeet?: FairMeetCalculation;
+  error?: string;
+}> {
+  const { listing, seller, buyer, hub, buyerId } = params;
+
+  if (
+    listing.backendId &&
+    buyerId &&
+    !buyerId.startsWith('local-') &&
+    (!listing.sellerId || buyerId !== listing.sellerId)
+  ) {
+    try {
+      const scheduledAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/fair-meet/book-meetup'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            listingId: listing.backendId,
+            buyerId,
+            venueId: hub.backendId,
+            buyerLocation: { lat: buyer.latitude, lng: buyer.longitude },
+            sellerLocation: { lat: seller.latitude, lng: seller.longitude },
+            scheduledAt,
+            notes: `Fair-Meet escrow 30 CR (${listing.skuCode})`,
+          }),
+        },
+        5500
+      );
+      const data = await res.json();
+      if (!data?.backendOffline) {
+        if (!res.ok) {
+          return {
+            ok: false,
+            fromBackend: true,
+            bookingId: '',
+            error: data?.error || `HTTP ${res.status}`,
+          };
+        }
+        const cafe = data.bestCafe;
+        const cafeLat = Number(cafe.latitude);
+        const cafeLng = Number(cafe.longitude);
+        const est = (data.travelEstimates || data.routes || []) as Array<Record<string, unknown>>;
+        const sEst = est[0] ?? {};
+        const bEst = est[1] ?? {};
+        const resolvedBalance = data.escrow?.buyerRemainingCredits ?? data.buyerNewBalance;
+
+        return {
+          ok: true,
+          fromBackend: true,
+          bookingId: String(data.booking?.id),
+          buyerNewBalance: resolvedBalance !== undefined ? Number(resolvedBalance) : undefined,
+          fairMeet: {
+            source: 'VIORIS_BACKEND',
+            privacyProtected: true,
+            computedInMs: 45,
+            bestCafe: {
+              id: String(cafe.id),
+              name: String(cafe.name),
+              brand: String(cafe.brand || 'Safe Hub'),
+              address: String(cafe.address || ''),
+              district: String(cafe.district || ''),
+              latitude: cafeLat,
+              longitude: cafeLng,
+              rating: Number(cafe.rating || 4.7),
+              googleMapsUrl:
+                cafe.googleMapsUrl
+                  ? String(cafe.googleMapsUrl)
+                  : `https://www.google.com/maps/dir/?api=1&destination=${cafeLat},${cafeLng}`,
+              fairnessMetrics: {
+                fairnessScore: Number(cafe.fairnessMetrics?.fairnessScore ?? 93),
+                meanDurationMin: Number(cafe.fairnessMetrics?.meanDurationMin ?? 8.5),
+                maxDiffMin: Number(cafe.fairnessMetrics?.maxDiffMin ?? 2.1),
+                stdDevMin: Number(cafe.fairnessMetrics?.stdDevMin ?? 1.05),
+              },
+            },
+            parties: [
+              {
+                role: 'SELLER',
+                participantId: 'seller',
+                participantName: seller.name,
+                publicDistrict: seller.publicDistrict,
+                avatarCode: seller.avatarCode,
+                durationSec: Number(sEst.durationSec || 450),
+                durationMin: Number(sEst.durationMin || 7.5),
+                distanceMeters: Number(sEst.distanceMeters || 2100),
+                distanceKm: Number(sEst.distanceKm || 2.1),
+              },
+              {
+                role: 'BUYER',
+                participantId: 'buyer',
+                participantName: buyer.name,
+                publicDistrict: buyer.publicDistrict,
+                avatarCode: buyer.avatarCode,
+                durationSec: Number(bEst.durationSec || 510),
+                durationMin: Number(bEst.durationMin || 8.5),
+                distanceMeters: Number(bEst.distanceMeters || 2400),
+                distanceKm: Number(bEst.distanceKm || 2.4),
+              },
+            ],
+          },
+        };
+      }
+    } catch {
+      // Offline fallback below
+    }
+  }
+
+  const fairMeet = await calculateTwoPersonFairMeet({ seller, buyer, hub });
+  return {
+    ok: true,
+    fromBackend: false,
+    bookingId: `local-book-${Date.now()}`,
+    fairMeet,
+  };
+}
+
+export async function confirmMeetupBookingApi(bookingId: string): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  refundedEach: number;
+  buyerBalance?: number;
+}> {
+  if (bookingId && !bookingId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl(`/api/v1/fair-meet/bookings/${encodeURIComponent(bookingId)}/confirm`),
+        { method: 'POST' },
+        4500
+      );
+      const data = await res.json();
+      if (res.ok && data?.success && !data?.backendOffline) {
+        return {
+          ok: true,
+          fromBackend: true,
+          refundedEach: Number(data.refundedEach || 30),
+          buyerBalance: data.buyerBalance !== undefined ? Number(data.buyerBalance) : undefined,
+        };
+      }
+    } catch {
+      // Fallback cleanly
+    }
+  }
+  return {
+    ok: true,
+    fromBackend: false,
+    refundedEach: 30,
+  };
+}
+
+export async function reportMeetupNoShowApi(
+  bookingId: string,
+  absentParty: 'BUYER' | 'SELLER' = 'SELLER'
+): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  awardedCredits: number;
+  presentUserBalance?: number;
+}> {
+  if (bookingId && !bookingId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl(`/api/v1/fair-meet/bookings/${encodeURIComponent(bookingId)}/report-noshow`),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ absentParty }),
+        },
+        4500
+      );
+      const data = await res.json();
+      if (res.ok && data?.success && !data?.backendOffline) {
+        return {
+          ok: true,
+          fromBackend: true,
+          awardedCredits: Number(data.presentUserAwardedCredits || 45),
+          presentUserBalance:
+            data.presentUserBalance !== undefined ? Number(data.presentUserBalance) : undefined,
+        };
+      }
+    } catch {
+      // Fallback cleanly
+    }
+  }
+  return {
+    ok: true,
+    fromBackend: false,
+    awardedCredits: 45,
+  };
+}
+
+/* ============================================================================
+ * 6. PayOS VietQR & Stripe Global Topup (POST /wallet/payos/create, /stripe/create+confirm)
+ * ============================================================================ */
 
 export async function createPayOSTopupOrder(params: {
   userId?: string;
@@ -355,7 +1319,7 @@ export async function createPayOSTopupOrder(params: {
   description?: string;
 }): Promise<PayOSOrderResult> {
   const { userId, amountVnd, credits, description } = params;
-  if (userId) {
+  if (userId && !userId.startsWith('local-')) {
     try {
       const res = await fetchWithTimeout(
         apiUrl('/api/v1/wallet/payos/create'),
@@ -384,7 +1348,7 @@ export async function createPayOSTopupOrder(params: {
         }
       }
     } catch {
-      // Fallback cleanly to deterministic VietQR preview
+      // Offline preview fallback
     }
   }
 
@@ -414,7 +1378,7 @@ export async function processStripeGlobalTopup(params: {
   paymentMethod?: 'STRIPE_CARD' | 'APPLE_PAY';
 }): Promise<{ fromBackend: boolean; sessionId: string; newBalance?: number }> {
   const { userId, credits, amountFiat, currency, paymentMethod = 'STRIPE_CARD' } = params;
-  if (userId) {
+  if (userId && !userId.startsWith('local-')) {
     try {
       const createRes = await fetchWithTimeout(
         apiUrl('/api/v1/wallet/stripe/create'),
@@ -454,303 +1418,11 @@ export async function processStripeGlobalTopup(params: {
         }
       }
     } catch {
-      // Fallback cleanly to local preview mode when backend is offline
+      // Offline preview fallback
     }
   }
   return {
     fromBackend: false,
     sessionId: `st_${Date.now().toString().slice(-6)}`,
-  };
-}
-
-function buildSyntheticRoutesAroundHub(
-  friends: FriendParticipant[],
-  hub: {
-    id: string;
-    name: string;
-    brand: string;
-    address: string;
-    district: string;
-    latitude: number;
-    longitude: number;
-    rating: number;
-  }
-): FairMeetCalculation {
-  const routes: FairMeetRoute[] = friends.map((f) => {
-    const meters = Math.max(450, Math.round(haversineMeters(f, hub)));
-    const minutes = Number(((meters / 1000 / 26) * 60).toFixed(1));
-    const midLat = (f.latitude + hub.latitude) / 2 + 0.0014;
-    const midLng = (f.longitude + hub.longitude) / 2 - 0.0012;
-    return {
-      participantId: f.id,
-      participantName: f.name,
-      origin: { latitude: f.latitude, longitude: f.longitude },
-      durationSec: Math.round(minutes * 60),
-      durationMin: minutes,
-      distanceMeters: meters,
-      distanceKm: Number((meters / 1000).toFixed(2)),
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [f.longitude, f.latitude],
-          [midLng, midLat],
-          [hub.longitude, hub.latitude],
-        ],
-      },
-    };
-  });
-
-  const durations = routes.map((r) => r.durationMin);
-  const meanMin = durations.reduce((a, b) => a + b, 0) / Math.max(1, durations.length);
-  const maxDiffMin = Math.max(...durations) - Math.min(...durations);
-  const stdDevMin = Math.sqrt(
-    durations.reduce((acc, d) => acc + (d - meanMin) ** 2, 0) / Math.max(1, durations.length)
-  );
-  const fairnessScore = Number(
-    Math.max(12, Math.min(99.2, 100 - stdDevMin * 3.5 - meanMin * 0.8)).toFixed(1)
-  );
-
-  return {
-    source: 'PRESET_STREET_CACHE',
-    computedInMs: 18,
-    bestCafe: {
-      ...hub,
-      fairnessMetrics: {
-        fairnessScore,
-        meanDurationMin: Number(meanMin.toFixed(1)),
-        maxDiffMin: Number(maxDiffMin.toFixed(1)),
-        stdDevMin: Number(stdDevMin.toFixed(2)),
-      },
-    },
-    routes,
-  };
-}
-
-export async function resolveFairMeetRoutes(
-  friends: FriendParticipant[],
-  overrideHub?: SafeExchangeHub
-): Promise<FairMeetCalculation> {
-  const started = performance.now();
-
-  if (!overrideHub) {
-    try {
-      const res = await fetchWithTimeout(
-        apiUrl('/api/v1/fair-meet/calculate'),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            participants: friends.map((f) => ({
-              id: f.id,
-              name: f.name,
-              latitude: f.latitude,
-              longitude: f.longitude,
-            })),
-          }),
-        },
-        4000
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        const hasFullGeometry =
-          Array.isArray(data?.routes) &&
-          data.routes.length > 0 &&
-          Boolean(data.routes[0]?.origin && data.routes[0]?.geometry?.coordinates?.length);
-
-        if (
-          data?.success &&
-          !data?.backendOffline &&
-          data?.bestCafe &&
-          hasFullGeometry
-        ) {
-          return {
-            source: 'VIORIS_BACKEND',
-            computedInMs: Number(data.computedInMs || Math.round(performance.now() - started)),
-            bestCafe: {
-              id: data.bestCafe.id,
-              name: data.bestCafe.name,
-              brand: data.bestCafe.brand || 'Partner Venue',
-              address: data.bestCafe.address,
-              district: data.bestCafe.district || 'Quận 3',
-              latitude: data.bestCafe.latitude,
-              longitude: data.bestCafe.longitude,
-              rating: data.bestCafe.rating || 4.8,
-              priceRange: data.bestCafe.priceRange,
-              openHours: data.bestCafe.openHours,
-              fairnessMetrics: {
-                fairnessScore: data.bestCafe.fairnessMetrics?.fairnessScore ?? 95.8,
-                meanDurationMin: data.bestCafe.fairnessMetrics?.meanDurationMin ?? 9.4,
-                maxDiffMin: data.bestCafe.fairnessMetrics?.maxDiffMin ?? 3.1,
-                stdDevMin: data.bestCafe.fairnessMetrics?.stdDevMin ?? 1.2,
-              },
-            },
-            routes: data.routes,
-          };
-        }
-
-        // Privacy-hardened backend returns Safe Hub bestCafe + estimates without private origins
-        if (data?.success && !data?.backendOffline && data?.bestCafe) {
-          overrideHub = {
-            id: String(data.bestCafe.id),
-            backendId: String(data.bestCafe.id),
-            countryCode: (String(data.bestCafe.countryCode || 'VN') as RegionCode) || 'VN',
-            city: String(data.bestCafe.city || 'Ho Chi Minh'),
-            district: String(data.bestCafe.district || ''),
-            name: String(data.bestCafe.name),
-            address: String(data.bestCafe.address || ''),
-            latitude: Number(data.bestCafe.latitude),
-            longitude: Number(data.bestCafe.longitude),
-            rating: Number(data.bestCafe.rating || 4.8),
-            parkingNote: String(data.bestCafe.securityNote || data.bestCafe.openHours || ''),
-          };
-        }
-      }
-    } catch {
-      // Backend offline -> fallback to live browser OSRM
-    }
-  }
-
-  const baseHub = overrideHub
-    ? {
-        id: overrideHub.id,
-        name: overrideHub.name,
-        brand: overrideHub.name.split(' ')[0],
-        address: overrideHub.address,
-        district: overrideHub.district || overrideHub.city,
-        latitude: overrideHub.latitude,
-        longitude: overrideHub.longitude,
-        rating: overrideHub.rating,
-      }
-    : PRESET_FAIR_MEET_CALCULATION.bestCafe;
-
-  try {
-    const osrmRoutes = await Promise.all(
-      friends.map(async (friend): Promise<FairMeetRoute> => {
-        const url = `${OSRM_PUBLIC_URL}/route/v1/driving/${friend.longitude},${friend.latitude};${baseHub.longitude},${baseHub.latitude}?overview=full&geometries=geojson`;
-        const res = await fetchWithTimeout(url, {}, 5500);
-        if (!res.ok) throw new Error(`OSRM HTTP ${res.status}`);
-        const json = await res.json();
-        const route = json?.routes?.[0];
-        if (json?.code !== 'Ok' || !route?.geometry?.coordinates?.length) {
-          throw new Error('Invalid OSRM route geometry');
-        }
-        return {
-          participantId: friend.id,
-          participantName: friend.name,
-          origin: { latitude: friend.latitude, longitude: friend.longitude },
-          durationSec: Math.round(route.duration),
-          durationMin: Number((route.duration / 60).toFixed(1)),
-          distanceMeters: Math.round(route.distance),
-          distanceKm: Number((route.distance / 1000).toFixed(2)),
-          geometry: route.geometry,
-        };
-      })
-    );
-
-    const durations = osrmRoutes.map((r) => r.durationMin);
-    const meanMin = durations.reduce((a, b) => a + b, 0) / durations.length;
-    const maxDiffMin = Math.max(...durations) - Math.min(...durations);
-    const stdDevMin = Math.sqrt(
-      durations.reduce((acc, d) => acc + Math.pow(d - meanMin, 2), 0) / durations.length
-    );
-    const fairnessScore = Number(
-      Math.max(10, Math.min(99.5, 100 - stdDevMin * 3.5 - meanMin * 0.8)).toFixed(1)
-    );
-
-    return {
-      source: 'OSRM_PUBLIC_LIVE',
-      computedInMs: Math.round(performance.now() - started),
-      bestCafe: {
-        ...baseHub,
-        fairnessMetrics: {
-          fairnessScore,
-          meanDurationMin: Number(meanMin.toFixed(1)),
-          maxDiffMin: Number(maxDiffMin.toFixed(1)),
-          stdDevMin: Number(stdDevMin.toFixed(2)),
-        },
-      },
-      routes: osrmRoutes,
-    };
-  } catch {
-    return overrideHub
-      ? buildSyntheticRoutesAroundHub(friends, baseHub)
-      : PRESET_FAIR_MEET_CALCULATION;
-  }
-}
-
-export interface BookFairMeetEscrowResult {
-  fromBackend: boolean;
-  bookingId?: string;
-  buyerNewBalance?: number;
-  fairMeet: FairMeetCalculation;
-}
-
-/**
- * Calls POST /api/v1/fair-meet/book-meetup (deducting 30 Credits escrow in PostgreSQL
- * when Quân's backend is running), then falls back seamlessly to live OSRM geometry.
- */
-export async function bookFairMeetWithEscrowApi(params: {
-  listing: C2CListing;
-  friends: FriendParticipant[];
-  hub: SafeExchangeHub;
-  buyerId?: string;
-  altBuyerId?: string;
-}): Promise<BookFairMeetEscrowResult> {
-  const { listing, friends, hub, buyerId, altBuyerId } = params;
-  const effectiveBuyerId =
-    buyerId && listing.sellerId && buyerId === listing.sellerId ? altBuyerId : buyerId;
-
-  if (listing.backendId && effectiveBuyerId && (!listing.sellerId || effectiveBuyerId !== listing.sellerId)) {
-    try {
-      const scheduledAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
-      const res = await fetchWithTimeout(
-        apiUrl('/api/v1/fair-meet/book-meetup'),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            listingId: listing.backendId,
-            buyerId: effectiveBuyerId,
-            venueId: hub.backendId,
-            buyerLocation: {
-              lat: friends[1]?.latitude ?? friends[0].latitude,
-              lng: friends[1]?.longitude ?? friends[0].longitude,
-            },
-            sellerLocation: {
-              lat: listing.latitude,
-              lng: listing.longitude,
-            },
-            scheduledAt,
-            notes: `Fair-Meet escrow 30 CR via Vioris App (${listing.skuCode})`,
-          }),
-        },
-        5500
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.success && !data?.backendOffline) {
-          const fairMeet = await resolveFairMeetRoutes(friends, hub);
-          const resolvedBalance =
-            data.escrow?.buyerRemainingCredits ?? data.buyerNewBalance;
-          return {
-            fromBackend: true,
-            bookingId: data.booking?.id,
-            buyerNewBalance:
-              resolvedBalance !== undefined ? Number(resolvedBalance) : undefined,
-            fairMeet: { ...fairMeet, source: 'VIORIS_BACKEND' },
-          };
-        }
-      }
-    } catch {
-      // Backend unreachable -> fall through to OSRM live
-    }
-  }
-
-  const fairMeet = await resolveFairMeetRoutes(friends, hub);
-  return {
-    fromBackend: false,
-    fairMeet,
   };
 }

@@ -82,6 +82,10 @@
   padding: 0;
 }
 
+#root .btn.whitespace-normal {
+  white-space: normal;
+}
+
 #root .panel--device > .panel__bar {
   margin-bottom: 0;
 }
