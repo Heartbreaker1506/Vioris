@@ -567,6 +567,9 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   const sellerParty = fairMeet.parties[0];
   const buyerParty = fairMeet.parties[1];
   const activeCurrency = REGIONS[region].currency;
+  const activeLockedBooking = bookings.find(
+    (b) => b.escrowStatus === 'LOCKED_BOTH'
+  );
 
   return (
     <div className="animate-panel-enter relative flex h-full w-full flex-col overflow-hidden bg-[#09090B]">
@@ -720,6 +723,37 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
               <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-[#10B981]/55 bg-[#111114]/95 px-3 py-2 font-sans text-[11px] font-medium leading-snug text-[#10B981] shadow-lg">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{escrowNotice}</span>
+              </div>
+            )}
+
+            {activeLockedBooking && (
+              <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-[10px] border border-[#F59E0B]/55 bg-[#111114]/95 px-2.5 py-1.5 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => setSubView('c2c')}
+                  className="min-w-0 flex-1 text-left font-mono text-[10px] font-semibold text-[#F59E0B]"
+                >
+                  {isVi ? 'Đang cọc 30 CR:' : 'Active -30 CR:'}{' '}
+                  <span className="text-[#F4F4F5]">{activeLockedBooking.venueName}</span>
+                </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={actionBookingId === activeLockedBooking.id}
+                    onClick={() => void handleConfirmMeetupClick(activeLockedBooking.id)}
+                    className="rounded-[7px] bg-[#10B981] px-2 py-1 font-mono text-[9.5px] font-bold text-[#09090B]"
+                  >
+                    {isVi ? 'Đã gặp +30' : 'Confirm +30'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBookingId === activeLockedBooking.id}
+                    onClick={() => void handleReportNoShowClick(activeLockedBooking.id)}
+                    className="rounded-[7px] border border-red-500/45 bg-red-500/15 px-2 py-1 font-mono text-[9.5px] font-semibold text-red-300"
+                  >
+                    {isVi ? 'Bùng +15' : 'No-Show +15'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
