@@ -30,7 +30,7 @@ async function runAuthAndConcertTests() {
       throw new Error(`Expected Access-Control-Allow-Origin=http://localhost:5173, got ${allowOrigin}`);
     }
 
-    // 2. Quick Demo Login -> auto grants 100 Credits
+    // 2. Quick Demo Login -> auto grants 100 Credits & returns Bearer JWT accessToken
     const loginRes = await fetch(`${baseUrl}/api/v1/auth/demo-login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -43,11 +43,12 @@ async function runAuthAndConcertTests() {
     });
     const loginData = await loginRes.json();
     createdTestUserId = loginData.user?.id;
+    const accessToken = loginData.accessToken;
     console.log(
-      `2️⃣ Demo Login: email=${loginData.user?.email} | credits=${loginData.user?.credits} | token=${loginData.demoToken?.slice(0, 26)}...`
+      `2️⃣ Demo Login: email=${loginData.user?.email} | credits=${loginData.user?.credits} | hasJWT=${Boolean(accessToken)}`
     );
-    if (!loginRes.ok || loginData.user?.credits !== 100) {
-      throw new Error(`Demo login failed or credits !== 100: ${JSON.stringify(loginData)}`);
+    if (!loginRes.ok || !accessToken || loginData.user?.credits !== 100) {
+      throw new Error(`Demo login failed: ${JSON.stringify(loginData)}`);
     }
 
     // 3. List Concert Tickets (Ticketbox VN + Melon Ticket International)
@@ -59,12 +60,14 @@ async function runAuthAndConcertTests() {
       throw new Error(`Expected >= 11 concert targets (7 VN + 4 Intl), got ${concertsData.count}`);
     }
 
-    // 4. Stake 30 Credits to join SmartQueue on first Concert Target, then cancel & refund
+    // 4. Stake 30 Credits to join SmartQueue with Bearer JWT, then cancel & refund
     const joinRes = await fetch(`${baseUrl}/api/v1/queues/join`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({
-        userId: createdTestUserId,
         targetId: firstConcert.id,
         creditsStaked: 30,
       }),
@@ -79,6 +82,7 @@ async function runAuthAndConcertTests() {
 
     const cancelRes = await fetch(`${baseUrl}/api/v1/queues/${joinData.queue.id}/cancel`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
     const cancelData = await cancelRes.json();
     console.log(`   ↩️ Cancel & Refund SmartQueue: newBalance=${cancelData.newBalance} CR`);
@@ -86,17 +90,19 @@ async function runAuthAndConcertTests() {
       throw new Error(`Expected refund back to 100 CR, got ${cancelData.newBalance}`);
     }
 
-    // 5. Book Meetup with 30 Credits escrow using demo account + confirm refund
+    // 5. Book Meetup with 30 Credits escrow using Bearer JWT + confirm refund
     const tradesRes = await fetch(`${baseUrl}/api/v1/trades`);
     const tradesData = await tradesRes.json();
     const vnListing = tradesData.listings.find((l) => l.countryCode === 'VN') || tradesData.listings[0];
 
     const bookRes = await fetch(`${baseUrl}/api/v1/fair-meet/book-meetup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: JSON.stringify({
         listingId: vnListing.id,
-        buyerId: createdTestUserId,
         buyerLocation: { lat: 10.7992, lng: 106.6852 },
         sellerLocation: { lat: 10.7725, lng: 106.6980 },
       }),
@@ -111,7 +117,10 @@ async function runAuthAndConcertTests() {
 
     const confirmRes = await fetch(
       `${baseUrl}/api/v1/fair-meet/bookings/${bookData.booking.id}/confirm`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
     );
     const confirmData = await confirmRes.json();
     await prisma.tradeListing.update({
@@ -129,7 +138,7 @@ async function runAuthAndConcertTests() {
       `6️⃣ Concert Scan-All: Ticketbox=${scanData.monitors?.ticketboxVN?.httpStatus} (${scanData.monitors?.ticketboxVN?.detectedStockStatus}) | Melon=${scanData.monitors?.melonGlobal?.httpStatus} (${scanData.monitors?.melonGlobal?.detectedStockStatus})`
     );
 
-    console.log('\n🎉 KẾT QUẢ: CORS localhost:5173, Demo Auth 100 CR, SmartQueue, Book Meetup 30 CR & Concert Monitors PASS 100%!');
+    console.log('\n🎉 KẾT QUẢ: CORS localhost:5173, Demo Auth + JWT, SmartQueue, Book Meetup 30 CR & Concert Monitors PASS 100%!');
   } finally {
     if (createdTestUserId) {
       await prisma.user.delete({ where: { id: createdTestUserId } }).catch(() => {});

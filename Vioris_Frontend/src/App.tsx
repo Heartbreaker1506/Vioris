@@ -26,10 +26,12 @@ import {
   demoLoginApi,
   fetchC2CListings,
   fetchLiveDropFeed,
+  fetchMeApi,
   fetchPartnerVenues,
   fetchUserSmartQueuesApi,
   fetchWalletProfile,
   joinSmartQueueApi,
+  logoutUserApi,
   reportMeetupNoShowApi,
   scanAllConcertsApi,
 } from './services/viorisApi';
@@ -136,7 +138,13 @@ const RegionFlag: React.FC<{ code: RegionCode }> = ({ code }) => {
 export function App() {
   const { t, i18n } = useTranslation();
 
-  const [activeTab, setActiveTab] = useState<TabId>('radar');
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('tab') === 'wallet' || q.has('stripe') || q.has('payos')) {
+      return 'wallet';
+    }
+    return 'radar';
+  });
   const [region, setRegion] = useState<RegionCode>(() => {
     const saved = window.localStorage.getItem('vioris_region') as RegionCode | null;
     return saved === 'UK' || saved === 'VN' ? saved : 'US';
@@ -187,13 +195,14 @@ export function App() {
     window.localStorage.setItem('vioris_region', region);
   }, [region, i18n]);
 
-  // Hydrate real APIs from Quân's Vioris_Backend on mount (seamless fallback offline)
+  // Hydrate real APIs from Quân's Vioris_Backend on mount (prefer existing JWT session)
   useEffect(() => {
     let active = true;
     const hydrateFromBackend = async () => {
       const currency = REGIONS[region].currency;
-      const [demoAuth, feedRes, hubsRes, tradesRes] = await Promise.all([
-        demoLoginApi({ preset: 'BUYER_VN' }),
+      const existingSession = await fetchMeApi();
+      const authSession = existingSession ?? (await demoLoginApi({ preset: 'BUYER_VN' }));
+      const [feedRes, hubsRes, tradesRes] = await Promise.all([
         fetchLiveDropFeed(currency),
         fetchPartnerVenues(),
         fetchC2CListings(currency),
@@ -205,21 +214,19 @@ export function App() {
       setHubs(hubsRes.hubs);
       setC2cListings(tradesRes.listings);
 
-      if (demoAuth?.user?.id) {
+      if (authSession?.user?.id) {
         const [remoteWallet, remoteQueues] = await Promise.all([
-          fetchWalletProfile(demoAuth.user.id),
-          fetchUserSmartQueuesApi(demoAuth.user.id),
+          fetchWalletProfile(authSession.user.id),
+          fetchUserSmartQueuesApi(authSession.user.id),
         ]);
         if (!active) return;
         if (remoteWallet) {
           setWalletProfile(remoteWallet);
-          if (remoteWallet.transactions.length > 0) {
-            setTransactions(remoteWallet.transactions);
-          }
+          setTransactions(remoteWallet.transactions);
         }
-        if (remoteQueues && remoteQueues.length > 0) {
+        if (remoteQueues) {
           setQueuedSlots(remoteQueues);
-          setActiveSlotSkuId(remoteQueues[0].skuId);
+          setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
         }
       }
     };
@@ -616,6 +623,37 @@ export function App() {
     ]);
   };
 
+  const handleRefreshWallet = async (): Promise<WalletProfile | null> => {
+    if (!walletProfile.userId || walletProfile.userId.startsWith('local-')) return null;
+    const remoteWallet = await fetchWalletProfile(walletProfile.userId);
+    if (remoteWallet) {
+      setWalletProfile(remoteWallet);
+      setTransactions(remoteWallet.transactions);
+    }
+    return remoteWallet;
+  };
+
+  const handleAuthSuccess = async (userId: string): Promise<WalletProfile | null> => {
+    const [remoteWallet, remoteQueues] = await Promise.all([
+      fetchWalletProfile(userId),
+      fetchUserSmartQueuesApi(userId),
+    ]);
+    if (remoteWallet) {
+      setWalletProfile(remoteWallet);
+      setTransactions(remoteWallet.transactions);
+    }
+    if (remoteQueues) {
+      setQueuedSlots(remoteQueues);
+      setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+    }
+    return remoteWallet;
+  };
+
+  const handleLogout = () => {
+    logoutUserApi();
+    void handleDemoLogin('BUYER_VN');
+  };
+
   const handleDemoLogin = async (
     preset: DemoPreset
   ): Promise<WalletProfile | null> => {
@@ -668,35 +706,6 @@ export function App() {
     setQueuedSlots([]);
     setPaidSkuIds([]);
     return offlineProfile;
-  };
-
-  const handleAddCredits = (
-    credits: number,
-    method: 'PAYOS_TOPUP' | 'STRIPE_TOPUP',
-    amountFiat: number,
-    currency: 'VND' | 'USD' | 'GBP',
-    orderRef?: string,
-    exactNewBalance?: number
-  ) => {
-    const nextBalance =
-      exactNewBalance !== undefined ? exactNewBalance : walletProfile.credits + credits;
-    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
-    setTransactions((prev) => [
-      {
-        id: `tx-topup-${Date.now()}`,
-        type: method,
-        amount: credits,
-        balanceAfter: nextBalance,
-        currency,
-        amountFiat,
-        description:
-          method === 'PAYOS_TOPUP'
-            ? `Nạp ${credits} CR qua PayOS VietQR (#${orderRef || 'QR'})`
-            : `Top up ${credits} CR via Stripe (${currency} ${amountFiat.toFixed(2)})`,
-        createdAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
   };
 
   const handleActivateVip = (): boolean => {
@@ -881,7 +890,9 @@ export function App() {
               transactions={transactions}
               activeDemoPreset={activeDemoPreset}
               onDemoLogin={handleDemoLogin}
-              onAddCredits={handleAddCredits}
+              onAuthSuccess={handleAuthSuccess}
+              onRefreshWallet={handleRefreshWallet}
+              onLogout={handleLogout}
               onActivateVip={handleActivateVip}
               onTrigger2AmAlarm={handleTrigger2AmAlarm}
             />

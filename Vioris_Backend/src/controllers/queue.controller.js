@@ -6,7 +6,30 @@ const {
 
 async function listQueuesHandler(req, res) {
   try {
-    const queues = await listSmartQueues(req.query || {});
+    const filters = { ...(req.query || {}) };
+    if (req.user && !filters.userId && filters.scope !== 'public') {
+      filters.userId = req.user.id;
+    }
+    const queues = await listSmartQueues(filters);
+    return res.status(200).json({
+      success: true,
+      count: queues.length,
+      queues,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+}
+
+async function listMyQueuesHandler(req, res) {
+  try {
+    const queues = await listSmartQueues({
+      ...(req.query || {}),
+      userId: req.user.id,
+    });
     return res.status(200).json({
       success: true,
       count: queues.length,
@@ -22,7 +45,10 @@ async function listQueuesHandler(req, res) {
 
 async function joinQueueHandler(req, res) {
   try {
-    const result = await joinSmartQueue(req.body || {});
+    const result = await joinSmartQueue({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
     return res.status(201).json(result);
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -34,7 +60,7 @@ async function joinQueueHandler(req, res) {
 
 async function cancelQueueHandler(req, res) {
   try {
-    const result = await leaveSmartQueue(req.params.id);
+    const result = await leaveSmartQueue(req.params.id, req.user.id);
     return res.status(200).json(result);
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -46,6 +72,7 @@ async function cancelQueueHandler(req, res) {
 
 module.exports = {
   listQueuesHandler,
+  listMyQueuesHandler,
   joinQueueHandler,
   cancelQueueHandler,
 };

@@ -7,26 +7,33 @@
   "scripts": {
     "dev": "npx nodemon src/server.js",
     "start": "node src/server.js",
+    "worker:monitor": "node src/workers/autoMonitor.worker.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:seed": "node prisma/seed.js",
+    "seed:export": "node scripts/exportSeedSnapshot.js",
+    "seed:if-empty": "node scripts/seedIfEmpty.js",
     "import:excel": "node scripts/importExcelData.js",
     "import:usuk-c2c": "node scripts/importUsUkAndC2cData.js",
     "test:popmart": "node scripts/testPopmartScraper.js",
     "test:fairmeet": "node scripts/testFairMeet.js",
     "test:book-meetup": "node scripts/testBookMeetup.js",
     "test:shopify": "node scripts/testShopifyUsUk.js",
-    "test:auth-concert": "node scripts/testAuthAndConcerts.js"
+    "test:auth-concert": "node scripts/testAuthAndConcerts.js",
+    "test:prod": "node scripts/testProductionFeatures.js"
   },
   "dependencies": {
     "@payos/node": "^2.0.6",
     "@prisma/client": "^5.20.0",
+    "bcryptjs": "^3.0.3",
     "cheerio": "^1.0.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.3",
     "node-tls-client": "^2.2.1",
+    "stripe": "^23.3.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

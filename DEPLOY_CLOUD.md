@@ -1,0 +1,30 @@
+# Hướng Dẫn Deploy Cloud (Render / Railway / Supabase + GitHub Pages)
+
+---
+
+## 1. Deploy Backend + PostgreSQL lên Render (1-Click Blueprint)
+
+Repo đã tích hợp sẵn [render.yaml](file:///d:/Vioris/render.yaml), [Dockerfile](file:///d:/Vioris/Vioris_Backend/Dockerfile) và bộ seed JSON ([prisma/seed-data](file:///d:/Vioris/Vioris_Backend/prisma/seed-data)) để tự động tạo đủ **50 SKU Vàng + 4 Concert Quốc tế + 70 Safe Hubs + 20 tin C2C** trên Cloud.
+
+1. Đăng nhập **https://dashboard.render.com** → **New +** → **Blueprint**.
+2. Chọn repository **`Heartbreaker1506/Vioris`** (branch `main`).
+3. Render tự đọc `render.yaml`, tạo đồng thời:
+   - PostgreSQL database `vioris-db`
+   - Web Service `vioris-backend` (tự chạy `prisma migrate deploy` + `seedIfEmpty.js` + `npm start` + bật Auto-Monitor Worker ngầm).
+4. Trong tab **Environment** của `vioris-backend`, điền key Stripe Test (lấy từ **https://dashboard.stripe.com/test/apikeys**):
+   - `STRIPE_SECRET_KEY`: `sk_test_...` (để mở trang quẹt thẻ ảo `4242 4242 4242 4242`, khi thu tiền thật chỉ cần đổi sang `sk_live_...`)
+   - `STRIPE_WEBHOOK_SECRET`: `whsec_...` (tạo endpoint trỏ về `https://<ten-app>.onrender.com/api/v1/wallet/global/webhook`, lắng nghe sự kiện `checkout.session.completed`)
+5. Kiểm tra API online bằng link:
+   - `https://<ten-app>.onrender.com/api/v1/health`
+
+*(Nếu dùng **Railway**: chọn Deploy from GitHub Repo, đặt Root Directory = `Vioris_Backend`, gắn dịch vụ PostgreSQL để lấy `DATABASE_URL`, Railway tự build bằng `Dockerfile`.)*
+
+---
+
+## 2. Nối Frontend PWA (`https://heartbreaker1506.github.io`) với Backend Online
+
+1. Mở GitHub Repo **Settings → Secrets and variables → Actions → Variables**.
+2. Tạo Repository Variable mới:
+   - Name: `VITE_API_URL`
+   - Value: `https://<ten-app>.onrender.com` *(không có dấu `/` ở cuối)*
+3. Chạy lại workflow **Deploy Vioris PWA** (`.github/workflows/deploy-pwa.yml`) và gửi URL API online vào nhóm cho Kiệt.

@@ -1,6 +1,8 @@
+const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const prisma = require('../config/prisma');
 const { normalizeCountryCode, normalizeCurrency } = require('../utils/currency');
+const { signJwtToken, getJwtExpiresIn } = require('../middleware/auth.middleware');
 
 const DEMO_PRESETS = {
   BUYER_VN: {
@@ -41,6 +43,22 @@ const DEMO_PRESETS = {
   },
 };
 
+function serializePublicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    phone: user.phone || null,
+    tier: user.tier,
+    credits: user.credits,
+    countryCode: user.countryCode,
+    preferredCurrency: user.preferredCurrency,
+    defaultLat: user.defaultLat,
+    defaultLng: user.defaultLng,
+    createdAt: user.createdAt,
+  };
+}
+
 function signDemoToken(user) {
   const secret = process.env.DEMO_AUTH_SECRET || 'vioris-demo-secret';
   const payload = Buffer.from(
@@ -59,12 +77,144 @@ function signDemoToken(user) {
 }
 
 /**
- * Quick Demo Login:
+ * Real User Registration (Email + Password bcrypt + JWT Bearer)
+ */
+async function registerUser(payload = {}) {
+  const email = String(payload.email || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+  const fullName = payload.fullName ? String(payload.fullName).trim() : email.split('@')[0];
+  const phone = payload.phone ? String(payload.phone).trim() : null;
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const err = new Error('Valid email address is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (password.length < 6) {
+    const err = new Error('Password must be at least 6 characters');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    const err = new Error('Email is already registered');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  const countryCode = normalizeCountryCode(payload.countryCode || 'VN');
+  const preferredCurrency = normalizeCurrency(
+    payload.preferredCurrency || (countryCode === 'UK' ? 'GBP' : countryCode === 'US' ? 'USD' : 'VND')
+  );
+  const initialCredits = Number(process.env.WELCOME_CREDITS || 0);
+
+  const createdUser = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        email,
+        fullName,
+        phone,
+        passwordHash,
+        tier: 'FREE',
+        credits: initialCredits,
+        countryCode,
+        preferredCurrency,
+        isActive: true,
+      },
+    });
+
+    if (initialCredits > 0) {
+      await tx.creditTransaction.create({
+        data: {
+          userId: user.id,
+          amount: initialCredits,
+          balanceAfter: initialCredits,
+          type: 'BONUS',
+          currency: 'USD',
+          description: `Welcome bonus ${initialCredits} Credits`,
+        },
+      });
+    }
+
+    return user;
+  });
+
+  const accessToken = signJwtToken(createdUser);
+  return {
+    success: true,
+    accessToken,
+    tokenType: 'Bearer',
+    expiresIn: getJwtExpiresIn(),
+    user: serializePublicUser(createdUser),
+  };
+}
+
+/**
+ * Real User Login (Email + Password bcrypt verification + JWT Bearer)
+ */
+async function loginUser(payload = {}) {
+  const email = String(payload.email || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+
+  if (!email || !password) {
+    const err = new Error('email and password are required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user || !user.passwordHash) {
+    const err = new Error('Invalid email or password');
+    err.statusCode = 401;
+    throw err;
+  }
+  if (!user.isActive) {
+    const err = new Error('Account is disabled');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const valid = await bcrypt.compare(password, user.passwordHash);
+  if (!valid) {
+    const err = new Error('Invalid email or password');
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const accessToken = signJwtToken(user);
+  return {
+    success: true,
+    accessToken,
+    tokenType: 'Bearer',
+    expiresIn: getJwtExpiresIn(),
+    user: serializePublicUser(user),
+  };
+}
+
+async function getCurrentUserProfile(userId) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  return serializePublicUser(user);
+}
+
+/**
+ * Quick Demo Login (Internal QA only):
  * - Looks up by preset (BUYER_VN, SELLER_VN, BUYER_US, SELLER_UK) or email
- * - Auto-creates demo user with 100 test Credits if new
- * - Tops up to minimum 100 Credits if existing user dropped below 100 or resetCredits=true
+ * - Grants minimum 100 test Credits and returns real JWT accessToken
  */
 async function demoLogin(payload = {}) {
+  if (process.env.ALLOW_DEMO_AUTH === 'false') {
+    const err = new Error('Demo login is disabled in production mode');
+    err.statusCode = 403;
+    throw err;
+  }
+
   const presetKey = payload.preset ? String(payload.preset).trim().toUpperCase() : null;
   const preset = presetKey ? DEMO_PRESETS[presetKey] : null;
 
@@ -142,31 +292,26 @@ async function demoLogin(payload = {}) {
     return { user, isNewUser, grantedCredits };
   });
 
+  const accessToken = signJwtToken(result.user);
   const demoToken = signDemoToken(result.user);
 
   return {
     success: true,
+    internalTestOnly: true,
     isNewUser: result.isNewUser,
     grantedCredits: result.grantedCredits,
+    accessToken,
+    tokenType: 'Bearer',
+    expiresIn: getJwtExpiresIn(),
     demoToken,
-    user: {
-      id: result.user.id,
-      email: result.user.email,
-      fullName: result.user.fullName,
-      tier: result.user.tier,
-      credits: result.user.credits,
-      countryCode: result.user.countryCode,
-      preferredCurrency: result.user.preferredCurrency,
-      defaultLat: result.user.defaultLat,
-      defaultLng: result.user.defaultLng,
-    },
+    user: serializePublicUser(result.user),
     presetsAvailable: Object.keys(DEMO_PRESETS),
   };
 }
 
 async function listDemoUsers() {
   const users = await prisma.user.findMany({
-    where: { isActive: true },
+    where: { isActive: true, passwordHash: null },
     select: {
       id: true,
       email: true,
@@ -234,6 +379,9 @@ async function topupDemoCredits({ userId, amount = 100 }) {
 
 module.exports = {
   DEMO_PRESETS,
+  registerUser,
+  loginUser,
+  getCurrentUserProfile,
   demoLogin,
   listDemoUsers,
   topupDemoCredits,

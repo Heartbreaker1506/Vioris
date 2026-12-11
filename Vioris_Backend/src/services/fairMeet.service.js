@@ -1102,7 +1102,7 @@ async function bookMeetupWithEscrow(payload = {}) {
   };
 }
 
-async function confirmMeetupBooking(bookingId) {
+async function confirmMeetupBooking(bookingId, requesterId = null) {
   const booking = await prisma.meetupBooking.findUnique({
     where: { id: bookingId },
     include: { venue: true },
@@ -1110,6 +1110,11 @@ async function confirmMeetupBooking(bookingId) {
   if (!booking) {
     const err = new Error('MeetupBooking not found');
     err.statusCode = 404;
+    throw err;
+  }
+  if (requesterId && booking.buyerId !== requesterId && booking.sellerId !== requesterId) {
+    const err = new Error('Forbidden: only buyer or seller can confirm this booking');
+    err.statusCode = 403;
     throw err;
   }
   if (booking.escrowStatus !== 'LOCKED_BOTH') {
@@ -1182,7 +1187,7 @@ async function confirmMeetupBooking(bookingId) {
   });
 }
 
-async function reportMeetupNoShow(bookingId, absentParty = 'SELLER') {
+async function reportMeetupNoShow(bookingId, absentParty = 'SELLER', requesterId = null) {
   const party = String(absentParty).toUpperCase();
   if (!['BUYER', 'SELLER'].includes(party)) {
     const err = new Error('absentParty must be BUYER or SELLER');
@@ -1197,6 +1202,11 @@ async function reportMeetupNoShow(bookingId, absentParty = 'SELLER') {
   if (!booking) {
     const err = new Error('MeetupBooking not found');
     err.statusCode = 404;
+    throw err;
+  }
+  if (requesterId && booking.buyerId !== requesterId && booking.sellerId !== requesterId) {
+    const err = new Error('Forbidden: only buyer or seller can report no-show');
+    err.statusCode = 403;
     throw err;
   }
   if (booking.escrowStatus !== 'LOCKED_BOTH') {
@@ -1253,7 +1263,7 @@ async function reportMeetupNoShow(bookingId, absentParty = 'SELLER') {
   });
 }
 
-async function getMeetupBookingById(bookingId) {
+async function getMeetupBookingById(bookingId, requesterId = null) {
   const booking = await prisma.meetupBooking.findUnique({
     where: { id: bookingId },
     select: {
@@ -1295,7 +1305,50 @@ async function getMeetupBookingById(bookingId) {
     err.statusCode = 404;
     throw err;
   }
+  if (requesterId && booking.buyerId !== requesterId && booking.sellerId !== requesterId) {
+    const err = new Error('Forbidden: you are not a participant of this booking');
+    err.statusCode = 403;
+    throw err;
+  }
   return booking;
+}
+
+async function listUserMeetupBookings(userId) {
+  return prisma.meetupBooking.findMany({
+    where: {
+      OR: [{ buyerId: userId }, { sellerId: userId }],
+    },
+    select: {
+      id: true,
+      listingId: true,
+      buyerId: true,
+      sellerId: true,
+      venueId: true,
+      scheduledAt: true,
+      depositCreditsEach: true,
+      buyerDepositLocked: true,
+      sellerDepositLocked: true,
+      escrowStatus: true,
+      fairnessScore: true,
+      googleMapsUrl: true,
+      notes: true,
+      confirmedAt: true,
+      createdAt: true,
+      venue: true,
+      listing: {
+        select: {
+          id: true,
+          title: true,
+          basePriceUsd: true,
+          currency: true,
+          countryCode: true,
+          status: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 25,
+  });
 }
 
 module.exports = {
@@ -1307,5 +1360,6 @@ module.exports = {
   confirmMeetupBooking,
   reportMeetupNoShow,
   getMeetupBookingById,
+  listUserMeetupBookings,
 };
 

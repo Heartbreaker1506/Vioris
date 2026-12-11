@@ -1,11 +1,22 @@
 const crypto = require('crypto');
+const Stripe = require('stripe');
 const prisma = require('../config/prisma');
 const cacheService = require('../config/redis');
 const { getPayOSClient, isPayOSConfigured } = require('../config/payos');
+const {
+  getStripeClient,
+  isStripeConfigured,
+  isStripeWebhookConfigured,
+} = require('../config/stripe');
+
+const GLOBAL_CREDIT_PACKS = {
+  100: { credits: 100, USD: 3.99, GBP: 3.1 },
+  300: { credits: 300, USD: 10.99, GBP: 8.5 },
+  650: { credits: 650, USD: 20.99, GBP: 16.2 },
+};
 
 /**
  * Create a PayOS VietQR payment link to top up Vioris Credits
- * Adapted from Source_mẫu/payos-vietqr-wallet/controllers/order-controller.js
  */
 async function createPayOSTopupLink({
   userId,
@@ -30,13 +41,12 @@ async function createPayOSTopupLink({
     throw err;
   }
 
-  // PayOS requires integer orderCode (max 9007199254740991, commonly 6-9 digits)
   const orderCode = Number(String(Date.now()).slice(-8));
   const safeDescription = String(description || `VIORIS ${parsedCredits} CR`).slice(0, 25);
   const resolvedReturnUrl =
-    returnUrl || process.env.PAYOS_RETURN_URL || 'http://localhost:5173/wallet/success';
+    returnUrl || process.env.PAYOS_RETURN_URL || 'http://localhost:5173/?tab=wallet&payos=success';
   const resolvedCancelUrl =
-    cancelUrl || process.env.PAYOS_CANCEL_URL || 'http://localhost:5173/wallet/cancel';
+    cancelUrl || process.env.PAYOS_CANCEL_URL || 'http://localhost:5173/?tab=wallet&payos=cancel';
 
   const body = {
     orderCode,
@@ -77,7 +87,6 @@ async function createPayOSTopupLink({
     };
   }
 
-  // Sandbox preview response when PayOS merchant keys are not set in .env
   return {
     mode: 'PAYOS_SANDBOX_PREVIEW',
     creditsToAdd: parsedCredits,
@@ -123,7 +132,6 @@ async function cancelPayOSOrder(orderId, cancellationReason = 'User cancelled') 
 
 /**
  * Handle PayOS webhook & credit user wallet atomically
- * Adapted from Source_mẫu/payos-vietqr-wallet/controllers/payment-controller.js
  */
 async function handlePayOSWebhook(payload) {
   const payOS = getPayOSClient();
@@ -142,7 +150,6 @@ async function handlePayOSWebhook(payload) {
     throw err;
   }
 
-  // Test webhook patterns used by PayOS dashboard ping
   if (['Ma giao dich thu nghiem', 'VQRIO123'].includes(webhookData?.description)) {
     return { verified: true, testPing: true, data: webhookData };
   }
@@ -231,13 +238,247 @@ async function getUserWallet(userId) {
   return {
     user,
     payosConfigured: isPayOSConfigured(),
-    stripeTestReady: true,
+    stripeConfigured: isStripeConfigured(),
+    stripeWebhookConfigured: isStripeWebhookConfigured(),
     transactions,
   };
 }
 
 /**
- * Create a Stripe / Apple Pay test Checkout Session & PaymentIntent for US (USD) & UK (GBP)
+ * REAL Stripe Global Checkout (USD / GBP — Card, Apple Pay, Google Pay)
+ * POST /api/v1/wallet/global/create-checkout
+ */
+async function createGlobalStripeCheckout({
+  userId,
+  credits = 300,
+  currency = 'USD',
+  successUrl,
+  cancelUrl,
+}) {
+  if (!userId) {
+    const err = new Error('userId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) {
+    const err = new Error('User not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const normCurrency = String(currency || 'USD').trim().toUpperCase();
+  if (!['USD', 'GBP'].includes(normCurrency)) {
+    const err = new Error('Global checkout currency must be USD (US) or GBP (UK)');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const packKey = Number(credits);
+  const pack = GLOBAL_CREDIT_PACKS[packKey];
+  if (!pack) {
+    const err = new Error('Invalid credit pack. Supported packs: 100, 300, 650');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const amountFiat = pack[normCurrency];
+  const amountMinorUnits = Math.round(amountFiat * 100);
+  const frontendOrigin =
+    process.env.FRONTEND_BASE_URL || 'http://localhost:5173';
+  const resolvedSuccessUrl =
+    successUrl ||
+    `${frontendOrigin}/?tab=wallet&stripe=success&session_id={CHECKOUT_SESSION_ID}`;
+  const resolvedCancelUrl =
+    cancelUrl || `${frontendOrigin}/?tab=wallet&stripe=cancel`;
+
+  const stripe = getStripeClient();
+  if (!stripe) {
+    const err = new Error(
+      'Stripe is not configured. Set STRIPE_SECRET_KEY (sk_test_... or sk_live_...) and STRIPE_WEBHOOK_SECRET in .env.'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const session = await stripe.checkout.sessions.create({
+    mode: 'payment',
+    customer_email: user.email,
+    payment_method_types: ['card'],
+    line_items: [
+      {
+        price_data: {
+          currency: normCurrency.toLowerCase(),
+          product_data: {
+            name: `Vioris ${pack.credits} Credits`,
+            description: `Vioris Global Top-Up (${normCurrency}) — Card / Apple Pay / Google Pay`,
+          },
+          unit_amount: amountMinorUnits,
+        },
+        quantity: 1,
+      },
+    ],
+    metadata: {
+      userId: user.id,
+      credits: String(pack.credits),
+      currency: normCurrency,
+      amountFiat: String(amountFiat),
+    },
+    success_url: resolvedSuccessUrl,
+    cancel_url: resolvedCancelUrl,
+  });
+
+  const isLiveKey = String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_');
+
+  return {
+    mode: isLiveKey ? 'STRIPE_LIVE' : 'STRIPE_TEST_MODE',
+    creditsToAdd: pack.credits,
+    payment: {
+      sessionId: session.id,
+      checkoutUrl: session.url,
+      amountFiat,
+      amountMinorUnits,
+      currency: normCurrency,
+      paymentMethods: ['card', 'apple_pay', 'google_pay'],
+      status: session.status || 'open',
+    },
+  };
+}
+
+/**
+ * REAL Stripe Webhook Handler with cryptographic signature verification + idempotency
+ * POST /api/v1/wallet/global/webhook (expects raw Buffer body)
+ */
+async function handleGlobalStripeWebhook(rawBody, signatureHeader) {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    const err = new Error('STRIPE_WEBHOOK_SECRET is not configured');
+    err.statusCode = 503;
+    throw err;
+  }
+  if (!signatureHeader) {
+    const err = new Error('Missing stripe-signature header');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const stripe = getStripeClient() || new Stripe('sk_test_webhook_verifier_only');
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signatureHeader, webhookSecret);
+  } catch (err) {
+    const verifyErr = new Error(`Stripe signature verification failed: ${err.message}`);
+    verifyErr.statusCode = 400;
+    throw verifyErr;
+  }
+
+  if (
+    !['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(
+      event.type
+    )
+  ) {
+    return {
+      received: true,
+      ignored: true,
+      eventType: event.type,
+    };
+  }
+
+  const session = event.data?.object;
+  if (!session || session.payment_status !== 'paid') {
+    return {
+      received: true,
+      credited: false,
+      reason: `Payment status is ${session?.payment_status || 'unknown'}`,
+    };
+  }
+
+  const sessionId = String(session.id);
+  const userId = session.metadata?.userId;
+  const creditsToAdd = Math.round(Number(session.metadata?.credits || 0));
+  const currency = String(
+    session.metadata?.currency || session.currency || 'USD'
+  ).toUpperCase();
+  const amountFiat = Number(
+    session.metadata?.amountFiat || Number(session.amount_total || 0) / 100
+  );
+
+  if (!userId || !creditsToAdd || creditsToAdd <= 0) {
+    const err = new Error('Webhook session missing userId or credits metadata');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const symbol = currency === 'GBP' ? '£' : '$';
+
+  // Atomic idempotent credit transaction inside PostgreSQL
+  const outcome = await prisma.$transaction(async (tx) => {
+    const existingTx = await tx.creditTransaction.findFirst({
+      where: { referenceId: sessionId },
+    });
+    if (existingTx) {
+      const currentUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { credits: true },
+      });
+      return {
+        duplicate: true,
+        credited: false,
+        creditsAdded: 0,
+        newBalance: currentUser?.credits ?? existingTx.balanceAfter,
+        transaction: existingTx,
+      };
+    }
+
+    const updatedUser = await tx.user.update({
+      where: { id: userId },
+      data: { credits: { increment: creditsToAdd } },
+    });
+
+    const creditTx = await tx.creditTransaction.create({
+      data: {
+        userId,
+        amount: creditsToAdd,
+        balanceAfter: updatedUser.credits,
+        type: 'STRIPE_TOPUP',
+        currency: ['USD', 'GBP', 'VND'].includes(currency) ? currency : 'USD',
+        amountFiat,
+        referenceId: sessionId,
+        description: `Nạp ${creditsToAdd} Credits qua Stripe Checkout (${symbol}${amountFiat.toFixed(2)} ${currency})`,
+        metadata: {
+          eventId: event.id,
+          eventType: event.type,
+          sessionId,
+          paymentIntentId: session.payment_intent || null,
+          gateway: 'STRIPE_GLOBAL',
+        },
+      },
+    });
+
+    return {
+      duplicate: false,
+      credited: true,
+      creditsAdded: creditsToAdd,
+      newBalance: updatedUser.credits,
+      transaction: creditTx,
+    };
+  });
+
+  return {
+    received: true,
+    verified: true,
+    eventId: event.id,
+    sessionId,
+    userId,
+    currency,
+    amountFiat,
+    ...outcome,
+  };
+}
+
+/**
+ * Legacy internal Stripe sandbox helper (restricted to non-production test scripts only)
  */
 async function createStripeTopupSession({
   userId,
@@ -271,12 +512,6 @@ async function createStripeTopupSession({
 
   const parsedCredits = Math.round(Number(credits || 100));
   const rawFiat = Number(amountFiat !== undefined ? amountFiat : amount || 3.99);
-  if (!Number.isFinite(parsedCredits) || parsedCredits <= 0 || !Number.isFinite(rawFiat) || rawFiat <= 0) {
-    const err = new Error('credits and amountFiat must be positive numbers');
-    err.statusCode = 400;
-    throw err;
-  }
-
   const normalizedFiat = Number(rawFiat.toFixed(2));
   const amountMinorUnits = Math.round(normalizedFiat * 100);
   const method = String(paymentMethod || 'STRIPE_CARD').trim().toUpperCase();
@@ -285,31 +520,31 @@ async function createStripeTopupSession({
   const paymentIntentId = `pi_test_${suffix}`;
   const clientSecret = `${paymentIntentId}_secret_${crypto.randomBytes(6).toString('hex')}`;
 
-  const sessionMeta = {
-    sessionId,
-    paymentIntentId,
-    userId,
-    credits: parsedCredits,
-    amountFiat: normalizedFiat,
-    amountMinorUnits,
-    currency: normCurrency,
-    paymentMethod: method,
-    status: 'REQUIRES_CONFIRMATION',
-    createdAt: new Date().toISOString(),
-  };
-
-  await cacheService.set(`stripe:session:${sessionId}`, sessionMeta, 3600);
+  await cacheService.set(
+    `stripe:session:${sessionId}`,
+    {
+      sessionId,
+      paymentIntentId,
+      userId,
+      credits: parsedCredits,
+      amountFiat: normalizedFiat,
+      amountMinorUnits,
+      currency: normCurrency,
+      paymentMethod: method,
+      status: 'REQUIRES_CONFIRMATION',
+      createdAt: new Date().toISOString(),
+    },
+    3600
+  );
 
   return {
-    mode: process.env.STRIPE_SECRET_KEY ? 'STRIPE_TEST_MODE' : 'STRIPE_SANDBOX_PREVIEW',
+    mode: 'STRIPE_SANDBOX_PREVIEW',
     creditsToAdd: parsedCredits,
     payment: {
       sessionId,
       paymentIntentId,
       clientSecret,
-      checkoutUrl:
-        returnUrl ||
-        `https://checkout.stripe.com/c/pay/${sessionId}#vioris-test`,
+      checkoutUrl: returnUrl || `https://checkout.stripe.com/c/pay/${sessionId}#vioris-test`,
       cancelUrl: cancelUrl || 'http://localhost:5173/?tab=wallet&stripe=cancel',
       amountFiat: normalizedFiat,
       amountMinorUnits,
@@ -322,9 +557,6 @@ async function createStripeTopupSession({
   };
 }
 
-/**
- * Confirm a Stripe / Apple Pay test payment session and atomically credit user's wallet
- */
 async function confirmStripeTopupSession({
   sessionId,
   userId: fallbackUserId,
@@ -333,6 +565,11 @@ async function confirmStripeTopupSession({
   currency: fallbackCurrency,
   paymentMethod = 'STRIPE_CARD',
 }) {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SANDBOX_CONFIRM !== 'true') {
+    const err = new Error('Manual Stripe confirmation disabled in production; use /wallet/global/webhook');
+    err.statusCode = 403;
+    throw err;
+  }
   if (!sessionId) {
     const err = new Error('sessionId is required');
     err.statusCode = 400;
@@ -376,22 +613,9 @@ async function confirmStripeTopupSession({
     err.statusCode = 404;
     throw err;
   }
-  if (!['USD', 'GBP'].includes(currency)) {
-    const err = new Error('Stripe confirmation currency must be USD or GBP');
-    err.statusCode = 400;
-    throw err;
-  }
 
   const symbol = currency === 'GBP' ? '£' : '$';
-
   const txResult = await prisma.$transaction(async (tx) => {
-    const existingUser = await tx.user.findUnique({ where: { id: userId } });
-    if (!existingUser) {
-      const err = new Error('User not found');
-      err.statusCode = 404;
-      throw err;
-    }
-
     const updatedUser = await tx.user.update({
       where: { id: userId },
       data: { credits: { increment: creditsToAdd } },
@@ -407,25 +631,12 @@ async function confirmStripeTopupSession({
         amountFiat,
         referenceId: String(sessionId),
         description: `Nạp ${creditsToAdd} Credits qua ${method === 'APPLE_PAY' ? 'Apple Pay (Stripe)' : 'Stripe Card'} (${symbol}${amountFiat.toFixed(2)} ${currency})`,
-        metadata: {
-          sessionId,
-          paymentIntentId: cachedSession?.paymentIntentId || null,
-          paymentMethod: method,
-          gateway: 'STRIPE_GLOBAL',
-        },
+        metadata: { sessionId, paymentMethod: method, gateway: 'STRIPE_SANDBOX' },
       },
     });
 
     return { updatedUser, creditTx };
   });
-
-  if (cachedSession) {
-    await cacheService.set(
-      `stripe:session:${sessionId}`,
-      { ...cachedSession, status: 'SUCCEEDED', confirmedAt: new Date().toISOString() },
-      3600
-    );
-  }
 
   return {
     success: true,
@@ -441,12 +652,14 @@ async function confirmStripeTopupSession({
 }
 
 module.exports = {
+  GLOBAL_CREDIT_PACKS,
   createPayOSTopupLink,
   getPayOSOrderInfo,
   cancelPayOSOrder,
   handlePayOSWebhook,
   getUserWallet,
+  createGlobalStripeCheckout,
+  handleGlobalStripeWebhook,
   createStripeTopupSession,
   confirmStripeTopupSession,
 };
-

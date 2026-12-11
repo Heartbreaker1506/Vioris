@@ -33,6 +33,8 @@ jobs:
           cache-dependency-path: Vioris_Frontend/package-lock.json
 
       - name: Install dependencies & build portable PWA
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
         run: |
           npm ci
           npm run build

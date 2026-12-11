@@ -182,9 +182,9 @@ async function joinSmartQueue({
 }
 
 /**
- * Leave SmartQueue & refund staked Credits
+ * Leave SmartQueue & refund staked Credits (enforces slot ownership when requesterId provided)
  */
-async function leaveSmartQueue(queueId) {
+async function leaveSmartQueue(queueId, requesterId = null) {
   const queue = await prisma.smartQueue.findUnique({
     where: { id: queueId },
     include: { target: true },
@@ -192,6 +192,11 @@ async function leaveSmartQueue(queueId) {
   if (!queue) {
     const err = new Error('SmartQueue entry not found');
     err.statusCode = 404;
+    throw err;
+  }
+  if (requesterId && queue.userId !== requesterId) {
+    const err = new Error('Forbidden: you do not own this SmartQueue slot');
+    err.statusCode = 403;
     throw err;
   }
   if (queue.status !== 'WAITING') {

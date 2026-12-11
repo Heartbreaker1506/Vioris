@@ -1,14 +1,17 @@
 const express = require('express');
 const {
   listQueuesHandler,
+  listMyQueuesHandler,
   joinQueueHandler,
   cancelQueueHandler,
 } = require('../controllers/queue.controller');
+const { requireAuth, optionalAuth } = require('../middleware/auth.middleware');
 
 const router = express.Router();
 
-router.get('/', listQueuesHandler);
-router.post('/join', joinQueueHandler);
-router.post('/:id/cancel', cancelQueueHandler);
+router.get('/my', requireAuth, listMyQueuesHandler);
+router.get('/', optionalAuth, listQueuesHandler);
+router.post('/join', requireAuth, joinQueueHandler);
+router.post('/:id/cancel', requireAuth, cancelQueueHandler);
 
 module.exports = router;

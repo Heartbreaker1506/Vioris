@@ -22,6 +22,32 @@ const API_BASE = ((import.meta as { env?: Record<string, string> }).env?.VITE_AP
   ''
 );
 const OSRM_PUBLIC_URL = 'https://router.project-osrm.org';
+const JWT_STORAGE_KEY = 'vioris_jwt';
+
+export function getStoredJwt(): string | null {
+  try {
+    return window.localStorage.getItem(JWT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredJwt(token: string | null): void {
+  try {
+    if (token) {
+      window.localStorage.setItem(JWT_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(JWT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = getStoredJwt();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
+}
 
 function apiUrl(path: string): string {
   return `${API_BASE}${path}`;
@@ -83,13 +109,16 @@ export async function probeLivePopmartScrape(
 }
 
 /* ============================================================================
- * 1. Quick Demo Auth & Wallet (POST /api/v1/auth/demo-login, /auth/demo-users)
+ * 1. Real JWT Auth (Register / Login / Me) & Internal Demo Auth
  * ============================================================================ */
 
-export interface DemoLoginResponse {
+export interface AuthSessionResponse {
+  ok: boolean;
   fromBackend: boolean;
+  accessToken?: string;
   demoToken?: string;
-  user: {
+  error?: string;
+  user?: {
     id: string;
     email: string;
     fullName: string;
@@ -100,6 +129,125 @@ export interface DemoLoginResponse {
     defaultLat?: number;
     defaultLng?: number;
   };
+}
+
+export type DemoLoginResponse = AuthSessionResponse;
+
+function normalizeAuthPayload(data: Record<string, unknown>): AuthSessionResponse {
+  const user = (data.user as Record<string, unknown> | undefined) ?? {};
+  const token = data.accessToken ? String(data.accessToken) : undefined;
+  if (token) {
+    setStoredJwt(token);
+  }
+  return {
+    ok: true,
+    fromBackend: true,
+    accessToken: token,
+    demoToken: data.demoToken ? String(data.demoToken) : undefined,
+    user: {
+      id: String(user.id),
+      email: String(user.email),
+      fullName: String(user.fullName || 'Vioris Collector'),
+      tier: (String(user.tier || 'FREE') as 'FREE' | 'VIP' | 'PRO'),
+      credits: Number(user.credits ?? 0),
+      countryCode: (String(user.countryCode || 'VN') as RegionCode) || 'VN',
+      preferredCurrency: (String(user.preferredCurrency || 'USD') as CurrencyCode) || 'USD',
+      defaultLat: user.defaultLat ? Number(user.defaultLat) : undefined,
+      defaultLng: user.defaultLng ? Number(user.defaultLng) : undefined,
+    },
+  };
+}
+
+export async function registerUserApi(params: {
+  email: string;
+  password: string;
+  fullName?: string;
+  countryCode?: RegionCode;
+  preferredCurrency?: CurrencyCode;
+}): Promise<AuthSessionResponse> {
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/auth/register'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      },
+      5500
+    );
+    const data = await res.json();
+    if (!res.ok || !data?.success || data?.backendOffline) {
+      return {
+        ok: false,
+        fromBackend: !data?.backendOffline,
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    }
+    return normalizeAuthPayload(data);
+  } catch (err) {
+    return {
+      ok: false,
+      fromBackend: false,
+      error: err instanceof Error ? err.message : 'Backend unreachable',
+    };
+  }
+}
+
+export async function loginUserApi(params: {
+  email: string;
+  password: string;
+}): Promise<AuthSessionResponse> {
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/auth/login'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      },
+      5500
+    );
+    const data = await res.json();
+    if (!res.ok || !data?.success || data?.backendOffline) {
+      return {
+        ok: false,
+        fromBackend: !data?.backendOffline,
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    }
+    return normalizeAuthPayload(data);
+  } catch (err) {
+    return {
+      ok: false,
+      fromBackend: false,
+      error: err instanceof Error ? err.message : 'Backend unreachable',
+    };
+  }
+}
+
+export async function fetchMeApi(): Promise<AuthSessionResponse | null> {
+  const token = getStoredJwt();
+  if (!token) return null;
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/auth/me'),
+      { headers: authHeaders() },
+      4000
+    );
+    if (!res.ok) {
+      if (res.status === 401) setStoredJwt(null);
+      return null;
+    }
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline || !data?.user) return null;
+    return normalizeAuthPayload({ ...data, accessToken: token });
+  } catch {
+    return null;
+  }
+}
+
+export function logoutUserApi(): void {
+  setStoredJwt(null);
 }
 
 export async function demoLoginApi(params: {
@@ -125,21 +273,7 @@ export async function demoLoginApi(params: {
     if (!data?.success || data?.backendOffline || !data?.user) {
       throw new Error('Auth offline');
     }
-    return {
-      fromBackend: true,
-      demoToken: data.demoToken ? String(data.demoToken) : undefined,
-      user: {
-        id: String(data.user.id),
-        email: String(data.user.email),
-        fullName: String(data.user.fullName || 'Vioris Collector'),
-        tier: (String(data.user.tier || 'FREE') as 'FREE' | 'VIP' | 'PRO'),
-        credits: Number(data.user.credits ?? 100),
-        countryCode: (String(data.user.countryCode || 'VN') as RegionCode) || 'VN',
-        preferredCurrency: (String(data.user.preferredCurrency || 'VND') as CurrencyCode) || 'VND',
-        defaultLat: data.user.defaultLat ? Number(data.user.defaultLat) : undefined,
-        defaultLng: data.user.defaultLng ? Number(data.user.defaultLng) : undefined,
-      },
-    };
+    return normalizeAuthPayload(data);
   } catch {
     return null;
   }
@@ -148,7 +282,14 @@ export async function demoLoginApi(params: {
 export async function fetchWalletProfile(userId?: string): Promise<WalletProfile | null> {
   if (!userId || userId.startsWith('local-')) return null;
   try {
-    const res = await fetchWithTimeout(apiUrl(`/api/v1/wallet/${encodeURIComponent(userId)}`), {}, 3500);
+    const endpoint = getStoredJwt()
+      ? '/api/v1/wallet/me'
+      : `/api/v1/wallet/${encodeURIComponent(userId)}`;
+    const res = await fetchWithTimeout(
+      apiUrl(endpoint),
+      { headers: authHeaders() },
+      3500
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data?.success || data?.backendOffline || !data?.user) {
@@ -472,9 +613,12 @@ export async function scanAllConcertsApi(currency: CurrencyCode = 'USD'): Promis
 export async function fetchUserSmartQueuesApi(userId?: string): Promise<QueuedSlotEntry[] | null> {
   if (!userId || userId.startsWith('local-')) return null;
   try {
+    const endpoint = getStoredJwt()
+      ? '/api/v1/queues/my?status=WAITING'
+      : `/api/v1/queues?userId=${encodeURIComponent(userId)}&status=WAITING`;
     const res = await fetchWithTimeout(
-      apiUrl(`/api/v1/queues?userId=${encodeURIComponent(userId)}&status=WAITING`),
-      {},
+      apiUrl(endpoint),
+      { headers: authHeaders() },
       3500
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -531,7 +675,7 @@ export async function joinSmartQueueApi(params: {
         apiUrl('/api/v1/queues/join'),
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             userId,
             targetId: targetBackendId,
@@ -580,7 +724,7 @@ export async function cancelSmartQueueApi(
     try {
       const res = await fetchWithTimeout(
         apiUrl(`/api/v1/queues/${encodeURIComponent(queueId)}/cancel`),
-        { method: 'POST' },
+        { method: 'POST', headers: authHeaders() },
         4000
       );
       const data = await res.json();
@@ -759,7 +903,7 @@ export async function createC2CListingApi(
         apiUrl('/api/v1/trades'),
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             sellerId,
             targetId,
@@ -1133,7 +1277,7 @@ export async function bookFairMeetWithEscrowApi(params: {
         apiUrl('/api/v1/fair-meet/book-meetup'),
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             listingId: listing.backendId,
             buyerId,
@@ -1244,7 +1388,7 @@ export async function confirmMeetupBookingApi(bookingId: string): Promise<{
     try {
       const res = await fetchWithTimeout(
         apiUrl(`/api/v1/fair-meet/bookings/${encodeURIComponent(bookingId)}/confirm`),
-        { method: 'POST' },
+        { method: 'POST', headers: authHeaders() },
         4500
       );
       const data = await res.json();
@@ -1282,7 +1426,7 @@ export async function reportMeetupNoShowApi(
         apiUrl(`/api/v1/fair-meet/bookings/${encodeURIComponent(bookingId)}/report-noshow`),
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ absentParty }),
         },
         4500
@@ -1325,14 +1469,14 @@ export async function createPayOSTopupOrder(params: {
         apiUrl('/api/v1/wallet/payos/create'),
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             userId,
             amountVnd,
             credits,
             description: description || `VIORIS ${credits} CR`,
-            returnUrl: `${window.location.origin}/?tab=wallet&payos=success`,
-            cancelUrl: `${window.location.origin}/?tab=wallet&payos=cancel`,
+            returnUrl: `${window.location.origin}${window.location.pathname}?tab=wallet&payos=success`,
+            cancelUrl: `${window.location.origin}${window.location.pathname}?tab=wallet&payos=cancel`,
           }),
         },
         4500
@@ -1370,59 +1514,67 @@ export async function createPayOSTopupOrder(params: {
   };
 }
 
-export async function processStripeGlobalTopup(params: {
-  userId?: string;
+export interface GlobalStripeCheckoutResult {
+  ok: boolean;
+  fromBackend: boolean;
+  mode?: string;
+  sessionId?: string;
+  checkoutUrl?: string;
+  error?: string;
+}
+
+/**
+ * REAL Stripe Global Checkout (USD / GBP — Card / Apple Pay / Google Pay)
+ * Calls POST /api/v1/wallet/global/create-checkout and returns hosted checkoutUrl.
+ * Credits are ONLY added when Stripe Webhook verifies payment on the backend.
+ */
+export async function createGlobalStripeCheckoutApi(params: {
   credits: number;
-  amountFiat: number;
   currency: 'USD' | 'GBP';
-  paymentMethod?: 'STRIPE_CARD' | 'APPLE_PAY';
-}): Promise<{ fromBackend: boolean; sessionId: string; newBalance?: number }> {
-  const { userId, credits, amountFiat, currency, paymentMethod = 'STRIPE_CARD' } = params;
-  if (userId && !userId.startsWith('local-')) {
-    try {
-      const createRes = await fetchWithTimeout(
-        apiUrl('/api/v1/wallet/stripe/create'),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId, credits, amountFiat, currency, paymentMethod }),
-        },
-        4000
-      );
-      if (createRes.ok) {
-        const createData = await createRes.json();
-        const sessionId = createData?.payment?.sessionId;
-        if (sessionId && !createData?.backendOffline) {
-          const confirmRes = await fetchWithTimeout(
-            apiUrl('/api/v1/wallet/stripe/confirm'),
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ sessionId, userId, credits, amountFiat, currency, paymentMethod }),
-            },
-            4000
-          );
-          if (confirmRes.ok) {
-            const confirmData = await confirmRes.json();
-            if (confirmData?.success) {
-              return {
-                fromBackend: true,
-                sessionId,
-                newBalance:
-                  confirmData.newBalance !== undefined
-                    ? Number(confirmData.newBalance)
-                    : undefined,
-              };
-            }
-          }
-        }
-      }
-    } catch {
-      // Offline preview fallback
+}): Promise<GlobalStripeCheckoutResult> {
+  try {
+    const baseReturn = `${window.location.origin}${window.location.pathname}`;
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/wallet/global/create-checkout'),
+      {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          credits: params.credits,
+          currency: params.currency,
+          successUrl: `${baseReturn}?tab=wallet&stripe=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancelUrl: `${baseReturn}?tab=wallet&stripe=cancel`,
+        }),
+      },
+      6500
+    );
+    const data = await res.json();
+    if (data?.backendOffline) {
+      return {
+        ok: false,
+        fromBackend: false,
+        error: 'Backend is offline. Connect Vioris Backend to process real Stripe Checkout.',
+      };
     }
+    if (!res.ok || !data?.payment?.checkoutUrl) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: data?.message || data?.error || `HTTP ${res.status}`,
+      };
+    }
+    return {
+      ok: true,
+      fromBackend: true,
+      mode: data.mode,
+      sessionId: String(data.payment.sessionId),
+      checkoutUrl: String(data.payment.checkoutUrl),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      fromBackend: false,
+      error: err instanceof Error ? err.message : 'Network error creating Stripe Checkout',
+    };
   }
-  return {
-    fromBackend: false,
-    sessionId: `st_${Date.now().toString().slice(-6)}`,
-  };
 }

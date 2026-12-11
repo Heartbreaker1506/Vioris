@@ -1,20 +1,29 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  AlertCircle,
   BellRing,
   CheckCircle2,
   CreditCard,
   Crown,
   ExternalLink,
   History,
+  KeyRound,
+  LogOut,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   UserCircle2,
   Volume2,
   Wallet,
 } from 'lucide-react';
-import { createPayOSTopupOrder, processStripeGlobalTopup } from '../services/viorisApi';
+import {
+  createGlobalStripeCheckoutApi,
+  createPayOSTopupOrder,
+  loginUserApi,
+  registerUserApi,
+} from '../services/viorisApi';
 import type {
   DemoPreset,
   EscrowTransactionEntry,
@@ -30,14 +39,9 @@ interface WalletVipTabProps {
   transactions: EscrowTransactionEntry[];
   activeDemoPreset?: DemoPreset;
   onDemoLogin: (preset: DemoPreset) => Promise<WalletProfile | null>;
-  onAddCredits: (
-    credits: number,
-    method: 'PAYOS_TOPUP' | 'STRIPE_TOPUP',
-    amountFiat: number,
-    currency: 'VND' | 'USD' | 'GBP',
-    orderRef?: string,
-    exactNewBalance?: number
-  ) => void;
+  onAuthSuccess: (userId: string) => Promise<WalletProfile | null>;
+  onRefreshWallet: () => Promise<WalletProfile | null>;
+  onLogout: () => void;
   onActivateVip: () => boolean;
   onTrigger2AmAlarm: () => void;
 }
@@ -129,7 +133,9 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   transactions,
   activeDemoPreset = 'BUYER_VN',
   onDemoLogin,
-  onAddCredits,
+  onAuthSuccess,
+  onRefreshWallet,
+  onLogout,
   onActivateVip,
   onTrigger2AmAlarm,
 }) => {
@@ -139,9 +145,19 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   );
   const [selectedPackIdx, setSelectedPackIdx] = useState<number>(1);
   const [isCreatingQr, setIsCreatingQr] = useState<boolean>(false);
+  const [isCreatingStripe, setIsCreatingStripe] = useState<boolean>(false);
+  const [isRefreshingWallet, setIsRefreshingWallet] = useState<boolean>(false);
   const [isSwitchingDemo, setIsSwitchingDemo] = useState<boolean>(false);
   const [payosOrder, setPayosOrder] = useState<PayOSOrderResult | null>(null);
+  const [stripeCheckoutUrl, setStripeCheckoutUrl] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const [authMode, setAuthMode] = useState<'none' | 'login' | 'register'>('none');
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authPassword, setAuthPassword] = useState<string>('');
+  const [authFullName, setAuthFullName] = useState<string>('');
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
 
   useEffect(() => {
     setGateway(region === 'VN' ? 'payos' : 'stripe');
@@ -152,8 +168,71 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   const isVip = wallet.tier === 'VIP' || wallet.tier === 'PRO';
 
   const showToast = (msg: string) => {
+    setErrorBanner(null);
     setStatusToast(msg);
-    window.setTimeout(() => setStatusToast(null), 4000);
+    window.setTimeout(() => setStatusToast(null), 5000);
+  };
+
+  const showError = (msg: string) => {
+    setStatusToast(null);
+    setErrorBanner(msg);
+    window.setTimeout(() => setErrorBanner(null), 6000);
+  };
+
+  const handleRefreshBalance = async () => {
+    setIsRefreshingWallet(true);
+    void triggerLightTap();
+    try {
+      const updated = await onRefreshWallet();
+      if (updated) {
+        showToast(isVi ? `Đã đồng bộ ví: ${updated.credits} CR` : `Wallet synced: ${updated.credits} CR`);
+      } else {
+        showError(isVi ? 'Chưa kết nối được Backend để đồng bộ số dư' : 'Backend offline: cannot sync balance');
+      }
+    } finally {
+      setIsRefreshingWallet(false);
+    }
+  };
+
+  const handleRealAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authEmail.trim() || authPassword.length < 6) {
+      showError(isVi ? 'Nhập email hợp lệ & mật khẩu >= 6 ký tự' : 'Enter valid email & password >= 6 chars');
+      return;
+    }
+    setIsSubmittingAuth(true);
+    void triggerLightTap();
+    try {
+      const currency = region === 'UK' ? 'GBP' : region === 'VN' ? 'VND' : 'USD';
+      const res =
+        authMode === 'register'
+          ? await registerUserApi({
+              email: authEmail.trim(),
+              password: authPassword,
+              fullName: authFullName.trim() || undefined,
+              countryCode: region,
+              preferredCurrency: currency,
+            })
+          : await loginUserApi({
+              email: authEmail.trim(),
+              password: authPassword,
+            });
+
+      if (!res.ok || !res.user?.id) {
+        showError(res.error || 'Authentication failed');
+        return;
+      }
+      await onAuthSuccess(res.user.id);
+      setAuthMode('none');
+      setAuthPassword('');
+      showToast(
+        isVi
+          ? `Xin chào ${res.user.fullName} · ${res.user.credits} CR`
+          : `Signed in as ${res.user.fullName} · ${res.user.credits} CR`
+      );
+    } finally {
+      setIsSubmittingAuth(false);
+    }
   };
 
   const handleGeneratePayOS = async () => {
@@ -175,40 +254,41 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   const handleConfirmPayOS = async () => {
     if (!payosOrder) return;
     await triggerCheckoutImpact();
-    onAddCredits(
-      payosOrder.creditsToAdd,
-      'PAYOS_TOPUP',
-      payosOrder.payment.amount,
-      'VND',
-      String(payosOrder.payment.orderCode)
+    if (payosOrder.payment.checkoutUrl) {
+      window.open(payosOrder.payment.checkoutUrl, '_blank', 'noopener,noreferrer');
+    }
+    await onRefreshWallet();
+    showToast(
+      isVi
+        ? `Đang chờ xác nhận webhook PayOS #${payosOrder.payment.orderCode}. Bấm Làm mới sau khi chuyển khoản.`
+        : `Awaiting PayOS webhook #${payosOrder.payment.orderCode}. Click Refresh after payment.`
     );
-    showToast(`+${payosOrder.creditsToAdd} CR · PayOS #${payosOrder.payment.orderCode}`);
-    setPayosOrder(null);
   };
 
   const handleStripeCheckout = async () => {
+    setIsCreatingStripe(true);
+    setStripeCheckoutUrl(null);
     await triggerCheckoutImpact();
-    const useGbp = region === 'UK';
-    const amountFiat = useGbp ? pack.gbp : pack.usd;
-    const currency = useGbp ? 'GBP' : 'USD';
-    const stripeRes = await processStripeGlobalTopup({
-      userId: wallet.source === 'VIORIS_BACKEND' ? wallet.userId : undefined,
-      credits: pack.credits,
-      amountFiat,
-      currency,
-      paymentMethod: 'STRIPE_CARD',
-    });
-    onAddCredits(
-      pack.credits,
-      'STRIPE_TOPUP',
-      amountFiat,
-      currency,
-      stripeRes.sessionId,
-      stripeRes.newBalance
-    );
-    showToast(
-      `+${pack.credits} CR · Stripe ${useGbp ? `£${amountFiat}` : `$${amountFiat}`}`
-    );
+    try {
+      const currency: 'USD' | 'GBP' = region === 'UK' ? 'GBP' : 'USD';
+      const res = await createGlobalStripeCheckoutApi({
+        credits: pack.credits,
+        currency,
+      });
+      if (!res.ok || !res.checkoutUrl) {
+        showError(res.error || 'Cannot initialize Stripe Checkout');
+        return;
+      }
+      setStripeCheckoutUrl(res.checkoutUrl);
+      window.open(res.checkoutUrl, '_blank', 'noopener,noreferrer');
+      showToast(
+        isVi
+          ? `Đã mở Stripe Checkout (${currency}). Thanh toán xong bấm Làm mới để cập nhật số dư từ Webhook.`
+          : `Stripe Checkout opened (${currency}). After paying, click Refresh Balance.`
+      );
+    } finally {
+      setIsCreatingStripe(false);
+    }
   };
 
   const stripePriceLabel =
@@ -298,11 +378,105 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
             </div>
           </div>
 
-          {/* Demo Profile Switcher wired to POST /api/v1/auth/demo-login */}
-          <div className="mt-2.5 rounded-[12px] border border-zinc-800 bg-[#09090B] p-2.5">
-            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] text-zinc-400">
+          {/* Real JWT Account Auth + Internal Demo Switcher */}
+          <div className="mt-2.5 space-y-2 rounded-[12px] border border-zinc-800 bg-[#09090B] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
               <span className="flex items-center gap-1.5 font-semibold text-zinc-300">
-                <UserCircle2 className="h-3.5 w-3.5 text-[#F59E0B]" />
+                <KeyRound className="h-3.5 w-3.5 text-[#10B981]" />
+                <span>{isVi ? 'Tài khoản JWT / Test nội bộ' : 'JWT Account / Internal QA'}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setAuthMode(authMode === 'login' ? 'none' : 'login')}
+                  className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${
+                    authMode === 'login'
+                      ? 'border-[#10B981] bg-[#10B981]/20 text-[#10B981]'
+                      : 'border-zinc-700 bg-[#111114] text-zinc-300'
+                  }`}
+                >
+                  {isVi ? 'Đăng nhập' : 'Login'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode(authMode === 'register' ? 'none' : 'register')}
+                  className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${
+                    authMode === 'register'
+                      ? 'border-[#F59E0B] bg-[#F59E0B]/20 text-[#F59E0B]'
+                      : 'border-zinc-700 bg-[#111114] text-zinc-300'
+                  }`}
+                >
+                  {isVi ? 'Đăng ký' : 'Register'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshBalance()}
+                  disabled={isRefreshingWallet}
+                  aria-label="Refresh wallet balance"
+                  className="rounded-[6px] border border-zinc-700 bg-[#111114] px-1.5 py-0.5 text-zinc-300 hover:border-[#10B981]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${isRefreshingWallet ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  aria-label="Sign out"
+                  className="rounded-[6px] border border-zinc-700 bg-[#111114] px-1.5 py-0.5 text-zinc-400 hover:text-rose-400"
+                >
+                  <LogOut className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            {authMode !== 'none' && (
+              <form onSubmit={(e) => void handleRealAuthSubmit(e)} className="space-y-1.5 pt-1">
+                {authMode === 'register' && (
+                  <input
+                    type="text"
+                    placeholder={isVi ? 'Họ và tên (tuỳ chọn)' : 'Full name (optional)'}
+                    value={authFullName}
+                    onChange={(e) => setAuthFullName(e.target.value)}
+                    className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
+                  />
+                )}
+                <input
+                  type="email"
+                  required
+                  placeholder="Email (e.g. collector@vioris.io)"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder={isVi ? 'Mật khẩu (>= 6 ký tự)' : 'Password (>= 6 chars)'}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
+                />
+                <button
+                  type="submit"
+                  disabled={isSubmittingAuth}
+                  className="btn w-full rounded-[8px] bg-[#10B981] py-1.5 font-display text-[12px] font-bold text-[#09090B]"
+                >
+                  {isSubmittingAuth
+                    ? '...'
+                    : authMode === 'register'
+                      ? isVi
+                        ? 'Tạo tài khoản & nhận JWT'
+                        : 'Create Account'
+                      : isVi
+                        ? 'Đăng nhập bằng JWT'
+                        : 'Sign In'}
+                </button>
+              </form>
+            )}
+
+            <div className="flex items-center justify-between pt-0.5 font-mono text-[9.5px] text-zinc-500">
+              <span className="flex items-center gap-1">
+                <UserCircle2 className="h-3 w-3 text-[#F59E0B]" />
                 <span>{t('wallet.demoAccountTitle')}</span>
               </span>
               {isSwitchingDemo && (
@@ -345,6 +519,13 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
           </div>
         </div>
       </article>
+
+      {errorBanner && (
+        <div className="flex items-center gap-2 rounded-[12px] border border-rose-500/55 bg-rose-500/15 px-3 py-2 font-mono text-[11px] font-semibold text-rose-300">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
 
       {statusToast && (
         <div className="flex items-center gap-2 rounded-[12px] border border-[#10B981]/55 bg-[#10B981]/15 px-3 py-2 font-mono text-[11px] font-semibold text-[#10B981]">
@@ -520,17 +701,43 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
               </div>
               <button
                 type="button"
+                disabled={isCreatingStripe}
                 onClick={() => void handleStripeCheckout()}
                 className="btn btn--primary flex h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-[#FBBF24] bg-[#F59E0B] font-display text-[13px] font-bold text-[#09090B]"
               >
                 <CreditCard className="h-4 w-4" />
                 <span>
-                  {t('wallet.payStripeBtn', {
-                    price: stripePriceLabel,
-                    cr: pack.credits,
-                  })}
+                  {isCreatingStripe
+                    ? isVi
+                      ? 'Đang tạo phiên Stripe...'
+                      : 'Creating Stripe Checkout...'
+                    : t('wallet.payStripeBtn', {
+                        price: stripePriceLabel,
+                        cr: pack.credits,
+                      })}
                 </span>
               </button>
+              {stripeCheckoutUrl && (
+                <div className="flex gap-2">
+                  <a
+                    href={stripeCheckoutUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn--secondary flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[9px] border-zinc-700 bg-[#18181C] px-2.5 font-mono text-[10.5px] text-zinc-200"
+                  >
+                    <span>{isVi ? 'Mở lại trang Stripe' : 'Open Stripe Checkout'}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshBalance()}
+                    className="btn flex h-9 items-center justify-center gap-1 rounded-[9px] bg-[#10B981] px-3 font-mono text-[10.5px] font-bold text-[#09090B]"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>{isVi ? 'Đồng bộ số dư' : 'Refresh'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

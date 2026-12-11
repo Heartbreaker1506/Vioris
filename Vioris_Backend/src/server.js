@@ -10,12 +10,20 @@ const fairMeetRoutes = require('./routes/fairMeet.routes');
 const popmartRoutes = require('./routes/popmart.routes');
 const tradeRoutes = require('./routes/trade.routes');
 const walletRoutes = require('./routes/wallet.routes');
+const monitorRoutes = require('./routes/monitor.routes');
+const { globalStripeWebhookHandler } = require('./controllers/wallet.controller');
 const { shutdownPopmartTLS } = require('./services/popmartScraper.service');
+const {
+  startAutoMonitorWorker,
+  stopAutoMonitorWorker,
+  getMonitorStatus,
+} = require('./workers/autoMonitor.worker');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
 const defaultCorsOrigins = [
+  'https://heartbreaker1506.github.io',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
@@ -31,7 +39,6 @@ const allowedOrigins = new Set([...defaultCorsOrigins, ...envCorsOrigins]);
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow same-origin / curl / Postman / mobile Capacitor requests without Origin
       if (!origin || allowedOrigins.has(origin)) {
         return callback(null, true);
       }
@@ -42,9 +49,17 @@ app.use(
     allowedHeaders: ['Content-Type', 'Authorization', 'x-vioris-user-id'],
   })
 );
+
+// Stripe Webhook MUST receive raw Buffer BEFORE express.json() parses body
+app.post(
+  '/api/v1/wallet/global/webhook',
+  express.raw({ type: 'application/json' }),
+  globalStripeWebhookHandler
+);
+
 app.use(express.json({ limit: '2mb' }));
 
-// Health check endpoint verifying PostgreSQL (Prisma - 8 tables) + Redis status
+// Health check endpoint verifying PostgreSQL (Prisma - 8 tables) + Redis + Auto-Monitor Worker
 app.get('/api/v1/health', async (req, res) => {
   try {
     const [
@@ -72,6 +87,7 @@ app.get('/api/v1/health', async (req, res) => {
       service: 'vioris-backend',
       status: 'OK',
       corsOrigins: Array.from(allowedOrigins),
+      autoMonitor: getMonitorStatus(),
       database: {
         provider: 'PostgreSQL (Prisma)',
         connected: true,
@@ -109,26 +125,26 @@ app.use('/api/v1/fair-meet', fairMeetRoutes);
 app.use('/api/v1/popmart', popmartRoutes);
 app.use('/api/v1/trades', tradeRoutes);
 app.use('/api/v1/wallet', walletRoutes);
+app.use('/api/v1/monitor', monitorRoutes);
 
 if (require.main === module) {
   const server = app.listen(PORT, () => {
     console.log(`🚀 Vioris Backend listening on http://localhost:${PORT}`);
-    console.log(`   - CORS Allowed  : http://localhost:5173`);
-    console.log(`   - Health Check  : GET  http://localhost:${PORT}/api/v1/health`);
-    console.log(`   - Demo Auth     : POST http://localhost:${PORT}/api/v1/auth/demo-login`);
-    console.log(`   - SmartQueue    : POST http://localhost:${PORT}/api/v1/queues/join`);
-    console.log(`   - Concerts      : GET  http://localhost:${PORT}/api/v1/concerts`);
-    console.log(`   - PopMart US/UK : GET  http://localhost:${PORT}/api/v1/popmart/scrape?region=US|UK`);
-    console.log(`   - Shopify Scan  : POST http://localhost:${PORT}/api/v1/popmart/shopify/scan`);
-    console.log(`   - C2C Trades    : GET  http://localhost:${PORT}/api/v1/trades`);
-    console.log(`   - Fair-Meet OSRM: POST http://localhost:${PORT}/api/v1/fair-meet/calculate`);
-    console.log(`   - Book Meetup   : POST http://localhost:${PORT}/api/v1/fair-meet/book-meetup`);
-    console.log(`   - PayOS Wallet  : POST http://localhost:${PORT}/api/v1/wallet/payos/create`);
-    console.log(`   - Stripe Global : POST http://localhost:${PORT}/api/v1/wallet/stripe/create`);
+    console.log(`   - CORS Origins   : ${Array.from(allowedOrigins).join(', ')}`);
+    console.log(`   - Health Check   : GET  http://localhost:${PORT}/api/v1/health`);
+    console.log(`   - JWT Auth       : POST http://localhost:${PORT}/api/v1/auth/register | /login`);
+    console.log(`   - Stripe Checkout: POST http://localhost:${PORT}/api/v1/wallet/global/create-checkout`);
+    console.log(`   - Stripe Webhook : POST http://localhost:${PORT}/api/v1/wallet/global/webhook`);
+    console.log(`   - Auto-Monitor   : GET  http://localhost:${PORT}/api/v1/monitor/status`);
   });
+
+  if (process.env.ENABLE_AUTO_MONITOR !== 'false') {
+    startAutoMonitorWorker(Number(process.env.MONITOR_INTERVAL_SEC || 120));
+  }
 
   const gracefulShutdown = async () => {
     console.log('\n🛑 Shutting down Vioris Backend...');
+    stopAutoMonitorWorker();
     await shutdownPopmartTLS();
     await prisma.$disconnect();
     server.close(() => process.exit(0));

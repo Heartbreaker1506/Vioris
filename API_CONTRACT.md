@@ -2,10 +2,10 @@
 
 Tài liệu giao tiếp API giữa **Vioris Frontend (`http://localhost:5173`)** và **Vioris Backend (`http://localhost:3000`)**.
 
-- **Base URL (trực tiếp):** `http://localhost:3000/api/v1`
+- **Base URL (trực tiếp):** `http://localhost:3000/api/v1` (hoặc URL Cloud Render/Railway sau khi deploy)
 - **Base URL (qua Vite Proxy):** `/api/v1` (xem `Vioris_Frontend/vite.config.ts`)
-- **CORS Allowed Origins:** `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `capacitor://localhost`, `http://localhost` (`credentials: true`)
-- **Allowed Headers:** `Content-Type`, `Authorization`, `x-vioris-user-id`
+- **CORS Allowed Origins:** `https://heartbreaker1506.github.io`, `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `capacitor://localhost`, `http://localhost` (`credentials: true`)
+- **Authentication Header:** `Authorization: Bearer <accessToken>` (nhận từ `/auth/register`, `/auth/login`, hoặc `/auth/demo-login`)
 - **Tiền tệ & Quốc gia hỗ trợ:** `currency`: `USD` (gốc) | `GBP` | `VND` · `countryCode`: `VN` | `US` | `UK`
 
 ---
@@ -45,50 +45,23 @@ Kiểm tra kết nối PostgreSQL 18 (8 bảng Prisma), Redis/In-Memory Cache v�
 
 ---
 
-## 2. Quick Demo Auth & Ví Test (100 Credits)
+## 2. Real JWT Auth & Internal Demo Test
 
-### `POST /api/v1/auth/demo-login`
-Đăng nhập nhanh để test toàn bộ luồng đặt slot & cọc 30 Credits. Nếu email mới sẽ tự tạo với **100 Credits**, nếu tài khoản có sẵn `< 100 Credits` hoặc truyền `resetCredits: true` sẽ tự bổ sung đủ tối thiểu **100 Credits**.
+### `POST /api/v1/auth/register`
+Đăng ký tài khoản mới (Email + Password mã hóa `bcrypt`, trả về JWT `accessToken`, ví tách biệt khởi tạo `0 Credits`).
+- **Body:** `{ "email": "user@vioris.io", "password": "YourPassword123", "fullName": "Minh Quân", "countryCode": "VN", "preferredCurrency": "VND" }`
+- **Response `201 Created`:** `{ "success": true, "accessToken": "eyJ...", "tokenType": "Bearer", "expiresIn": "7d", "user": { ... } }`
 
-**Request Body (tùy chọn các trường):**
-```json
-{
-  "preset": "BUYER_VN"
-}
-```
-*Hoặc tạo/đăng nhập theo email tùy ý:*
-```json
-{
-  "email": "kiet.qa@vioris.io",
-  "fullName": "Kiệt Frontend QA",
-  "countryCode": "VN",
-  "preferredCurrency": "VND",
-  "resetCredits": true
-}
-```
-- `preset` hỗ trợ: `BUYER_VN` · `SELLER_VN` · `BUYER_US` · `SELLER_UK`
+### `POST /api/v1/auth/login`
+Đăng nhập bằng Email + Password → trả JWT `accessToken`.
+- **Body:** `{ "email": "user@vioris.io", "password": "YourPassword123" }`
 
-**Response `200 OK`:**
-```json
-{
-  "success": true,
-  "isNewUser": false,
-  "grantedCredits": 0,
-  "demoToken": "vioris_demo_...",
-  "user": {
-    "id": "uuid",
-    "email": "member@vioris.io",
-    "fullName": "Lan Anh (VN Buyer)",
-    "tier": "FREE",
-    "credits": 150,
-    "countryCode": "VN",
-    "preferredCurrency": "VND",
-    "defaultLat": 10.7992,
-    "defaultLng": 106.6852
-  },
-  "presetsAvailable": ["BUYER_VN", "SELLER_VN", "BUYER_US", "SELLER_UK"]
-}
-```
+### `GET /api/v1/auth/me` *(Requires `Authorization: Bearer <token>`)*
+Lấy hồ sơ & số dư ví hiện tại của tài khoản đang đăng nhập.
+
+### `POST /api/v1/auth/demo-login` *(Test nội bộ)*
+Đăng nhập nhanh phục vụ QA test (cấp tối thiểu `100 Credits` test + trả về cả `accessToken` JWT thật).
+- **Body:** `{ "preset": "BUYER_VN" }` (`BUYER_VN` | `SELLER_VN` | `BUYER_US` | `SELLER_UK`) hoặc `{ "email": "..." }`.
 
 ### `GET /api/v1/auth/demo-users`
 Lấy danh sách toàn bộ tài khoản demo đang hoạt động (`id`, `email`, `credits`, `countryCode`, `preferredCurrency`).
@@ -230,57 +203,53 @@ Webhook PayOS xác thực chữ ký và tự động cộng Credits vào ví use
 
 ---
 
-## 6B. Ví Stripe / Apple Pay Test (US & UK — `USD` / `GBP`)
+## 6B. Thanh toán Quốc tế THẬT (`Stripe Checkout` USD/GBP + Webhook)
 
-Phục vụ nút **Stripe Card / Apple Pay** trên Tab 4 (`WalletVipTab.tsx`) với các gói chuẩn `+100 CR` (`$3.99` / `£3.10`), `+300 CR` (`$10.99` / `£8.50`), `+650 CR` (`$20.99` / `£16.20`).
-
-### `POST /api/v1/wallet/stripe/create`
-Tạo phiên thanh toán test Stripe / Apple Pay cho thị trường US (`USD`) hoặc UK (`GBP`).
+### `POST /api/v1/wallet/global/create-checkout` *(Requires `Authorization: Bearer <token>`)*
+Tạo Stripe Checkout Session thật (hỗ trợ Visa/Mastercard `4242...`, Apple Pay, Google Pay) theo gói chuẩn Backend (`100 CR`: `$3.99` / `£3.10`, `300 CR`: `$10.99` / `£8.50`, `650 CR`: `$20.99` / `£16.20`).
 - **Body:**
 ```json
 {
-  "userId": "<uuid>",
   "credits": 300,
-  "amountFiat": 10.99,
   "currency": "USD",
-  "paymentMethod": "STRIPE_CARD"
+  "successUrl": "https://heartbreaker1506.github.io/Vioris/?tab=wallet&stripe=success",
+  "cancelUrl": "https://heartbreaker1506.github.io/Vioris/?tab=wallet&stripe=cancel"
 }
 ```
-*(Hỗ trợ `currency`: `USD` | `GBP`; `paymentMethod`: `STRIPE_CARD` | `APPLE_PAY`.)*
 - **Response `200 OK`:**
 ```json
 {
   "error": 0,
-  "message": "Success",
-  "mode": "STRIPE_SANDBOX_PREVIEW",
+  "success": true,
+  "mode": "STRIPE_TEST_MODE",
   "creditsToAdd": 300,
   "payment": {
-    "sessionId": "cs_test_vioris_...",
-    "paymentIntentId": "pi_test_...",
-    "clientSecret": "pi_test_..._secret_...",
+    "sessionId": "cs_test_...",
+    "checkoutUrl": "https://checkout.stripe.com/c/pay/cs_test_...",
     "amountFiat": 10.99,
     "amountMinorUnits": 1099,
     "currency": "USD",
-    "paymentMethod": "STRIPE_CARD",
-    "applePayEnabled": true,
-    "status": "requires_confirmation"
+    "paymentMethods": ["card", "apple_pay", "google_pay"],
+    "status": "open"
   }
 }
 ```
 
-### `POST /api/v1/wallet/stripe/confirm`
-Xác nhận thanh toán test thành công và cộng Credits vào ví user (idempotent theo `sessionId`, ghi `CreditTransaction` loại `STRIPE_TOPUP`).
-- **Body:**
-```json
-{
-  "sessionId": "cs_test_vioris_...",
-  "userId": "<uuid>",
-  "credits": 300,
-  "amountFiat": 10.99,
-  "currency": "USD"
-}
-```
-- **Response `200 OK`:** Trả về `confirmed: true`, `creditsAdded`, `newBalance`, `currency`, `amountFiat`, `transaction`.
+### `POST /api/v1/wallet/global/webhook`
+Public Stripe Webhook nhận raw JSON body + header `stripe-signature`, xác thực chữ ký bằng `STRIPE_WEBHOOK_SECRET`, tự động cộng Credits vào PostgreSQL khi `checkout.session.completed` (`payment_status === 'paid'`) và chống cộng trùng idempotent theo `session.id`.
+
+### `GET /api/v1/wallet/me` *(Requires `Authorization: Bearer <token>`)*
+Lấy số dư Credits và lịch sử giao dịch của user hiện tại.
+
+---
+
+## 6C. Auto-Monitor Background Worker (`/api/v1/monitor`)
+
+### `GET /api/v1/monitor/status`
+Xem trạng thái worker cào ngầm (`enabled`, `isRunning`, `intervalSec`, `cycleCount`, `lastRunAt`, `lastCompletedAt`, `lastSummary`).
+
+### `POST /api/v1/monitor/trigger`
+Kích hoạt ngay 1 chu kỳ quét Watchlist (`PopMart US/UK`, `Shopify`, `Ticketbox VN`, `Melon Ticket Global`) và tự cập nhật `ScarcityTarget` + `DropAlertLog`.
 
 ---
 

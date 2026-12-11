@@ -4,14 +4,10 @@ const {
   confirmMeetupBooking,
   reportMeetupNoShow,
   getMeetupBookingById,
+  listUserMeetupBookings,
 } = require('../services/fairMeet.service');
 const prisma = require('../config/prisma');
 
-/**
- * POST /api/v1/fair-meet/calculate
- * Accepts 2 - 6 participant coordinates, calls OSRM Table API & Route API,
- * returns the fairest Partner Cafe + GeoJSON road geometries.
- */
 async function calculateFairMeetHandler(req, res) {
   try {
     const result = await calculateFairMeetPoint(req.body);
@@ -25,14 +21,12 @@ async function calculateFairMeetHandler(req, res) {
   }
 }
 
-/**
- * POST /api/v1/fair-meet/book-meetup
- * Locks 30 Credits deposit from both Buyer & Seller, calculates fairest Partner Cafe
- * via OSRM, and persists MeetupBooking with GeoJSON routes.
- */
 async function bookMeetupHandler(req, res) {
   try {
-    const result = await bookMeetupWithEscrow(req.body || {});
+    const result = await bookMeetupWithEscrow({
+      ...(req.body || {}),
+      buyerId: req.user.id,
+    });
     return res.status(201).json(result);
   } catch (err) {
     const status = err.statusCode || 500;
@@ -43,9 +37,25 @@ async function bookMeetupHandler(req, res) {
   }
 }
 
+async function listMyBookingsHandler(req, res) {
+  try {
+    const bookings = await listUserMeetupBookings(req.user.id);
+    return res.status(200).json({
+      success: true,
+      count: bookings.length,
+      bookings,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+}
+
 async function getBookingDetailHandler(req, res) {
   try {
-    const booking = await getMeetupBookingById(req.params.id);
+    const booking = await getMeetupBookingById(req.params.id, req.user.id);
     return res.status(200).json({ success: true, booking });
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -57,7 +67,7 @@ async function getBookingDetailHandler(req, res) {
 
 async function confirmMeetupHandler(req, res) {
   try {
-    const result = await confirmMeetupBooking(req.params.id);
+    const result = await confirmMeetupBooking(req.params.id, req.user.id);
     return res.status(200).json(result);
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -71,7 +81,8 @@ async function reportNoShowHandler(req, res) {
   try {
     const result = await reportMeetupNoShow(
       req.params.id,
-      req.body?.absentParty
+      req.body?.absentParty,
+      req.user.id
     );
     return res.status(200).json(result);
   } catch (err) {
@@ -82,10 +93,6 @@ async function reportNoShowHandler(req, res) {
   }
 }
 
-/**
- * GET /api/v1/fair-meet/venues
- * List all active PartnerVenue cafes in PostgreSQL
- */
 async function listPartnerVenuesHandler(req, res) {
   try {
     const where = { isActive: true };
@@ -115,6 +122,7 @@ async function listPartnerVenuesHandler(req, res) {
 module.exports = {
   calculateFairMeetHandler,
   bookMeetupHandler,
+  listMyBookingsHandler,
   getBookingDetailHandler,
   confirmMeetupHandler,
   reportNoShowHandler,

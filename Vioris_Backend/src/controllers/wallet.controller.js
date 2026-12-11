@@ -4,6 +4,8 @@ const {
   cancelPayOSOrder,
   handlePayOSWebhook,
   getUserWallet,
+  createGlobalStripeCheckout,
+  handleGlobalStripeWebhook,
   createStripeTopupSession,
   confirmStripeTopupSession,
 } = require('../services/wallet.service');
@@ -11,7 +13,10 @@ const { getPayOSClient } = require('../config/payos');
 
 async function createPayOSOrderHandler(req, res) {
   try {
-    const result = await createPayOSTopupLink(req.body || {});
+    const result = await createPayOSTopupLink({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
     return res.status(200).json({ error: 0, message: 'Success', ...result });
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -79,8 +84,26 @@ async function payosWebhookHandler(req, res) {
   }
 }
 
+async function getMyWalletHandler(req, res) {
+  try {
+    const data = await getUserWallet(req.user.id);
+    return res.status(200).json({ success: true, ...data });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      success: false,
+      error: err.message,
+    });
+  }
+}
+
 async function getWalletHandler(req, res) {
   try {
+    if (req.user.id !== req.params.userId && req.user.tier !== 'ADMIN') {
+      return res.status(403).json({
+        success: false,
+        error: 'Forbidden: cannot inspect another user wallet',
+      });
+    }
     const data = await getUserWallet(req.params.userId);
     return res.status(200).json({ success: true, ...data });
   } catch (err) {
@@ -91,9 +114,47 @@ async function getWalletHandler(req, res) {
   }
 }
 
+async function createGlobalCheckoutHandler(req, res) {
+  try {
+    const result = await createGlobalStripeCheckout({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
+    return res.status(200).json({
+      error: 0,
+      success: true,
+      message: 'Success',
+      ...result,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: -1,
+      success: false,
+      message: err.message || 'Failed to create Stripe Checkout session',
+      data: null,
+    });
+  }
+}
+
+async function globalStripeWebhookHandler(req, res) {
+  try {
+    const signature = req.headers['stripe-signature'];
+    const result = await handleGlobalStripeWebhook(req.body, signature);
+    return res.status(200).json(result);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({
+      received: false,
+      error: err.message,
+    });
+  }
+}
+
 async function createStripeOrderHandler(req, res) {
   try {
-    const result = await createStripeTopupSession(req.body || {});
+    const result = await createStripeTopupSession({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
     return res.status(200).json({ error: 0, message: 'Success', ...result });
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -106,7 +167,10 @@ async function createStripeOrderHandler(req, res) {
 
 async function confirmStripeOrderHandler(req, res) {
   try {
-    const result = await confirmStripeTopupSession(req.body || {});
+    const result = await confirmStripeTopupSession({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
     return res.status(200).json({ error: 0, message: 'Confirmed', ...result });
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -123,8 +187,10 @@ module.exports = {
   cancelPayOSOrderHandler,
   confirmPayOSWebhookHandler,
   payosWebhookHandler,
+  getMyWalletHandler,
   getWalletHandler,
+  createGlobalCheckoutHandler,
+  globalStripeWebhookHandler,
   createStripeOrderHandler,
   confirmStripeOrderHandler,
 };
-
