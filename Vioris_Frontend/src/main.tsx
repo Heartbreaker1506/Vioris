@@ -17,7 +17,10 @@ createRoot(document.getElementById('root')!).render(
 );
 
 const isProd = Boolean((import.meta as { env?: { PROD?: boolean } }).env?.PROD);
-if ('serviceWorker' in navigator && isProd) {
+const isNativeCapacitor = Boolean(
+  (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+);
+if ('serviceWorker' in navigator && isProd && !isNativeCapacitor) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       // Non-fatal in Capacitor native shell or sandboxed contexts

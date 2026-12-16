@@ -60,6 +60,36 @@ import { startDropAlarmSiren, stopDropAlarmSiren } from './utils/alarmSiren';
 import { REGIONS } from './utils/currency';
 import { triggerCheckoutImpact, triggerLightTap } from './utils/haptics';
 
+const OFFLINE_DEMO_SESSION_KEY = 'vioris_active_demo_preset';
+const USER_STATE_PREFIX = 'vioris_user_state_v1:';
+
+interface PersistedUserState {
+  queuedSlots: QueuedSlotEntry[];
+  paidSkuIds: string[];
+  bookings: MeetupBookingRecord[];
+  requestedC2cIds: string[];
+  offlineCredits?: number;
+  offlineTransactions?: EscrowTransactionEntry[];
+}
+
+function readPersistedUserState(userId: string): PersistedUserState | null {
+  try {
+    const raw = window.localStorage.getItem(`${USER_STATE_PREFIX}${userId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as PersistedUserState;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedUserState(userId: string, data: PersistedUserState): void {
+  try {
+    window.localStorage.setItem(`${USER_STATE_PREFIX}${userId}`, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const REGION_ORDER: RegionCode[] = ['US', 'UK', 'VN'];
 
 const INITIAL_ESCROW_HISTORY: EscrowTransactionEntry[] = [
@@ -219,23 +249,36 @@ export function App() {
     setHubs(hubsRes.hubs);
     setC2cListings(tradesRes.listings);
 
-    if (userId && !userId.startsWith('local-')) {
-      const [remoteWallet, remoteQueues] = await Promise.all([
-        fetchWalletProfile(userId),
-        fetchUserSmartQueuesApi(userId),
-      ]);
-      if (remoteWallet) {
-        setWalletProfile(remoteWallet);
-        setTransactions(remoteWallet.transactions);
+    if (userId) {
+      const cached = readPersistedUserState(userId);
+      if (cached) {
+        setPaidSkuIds(cached.paidSkuIds || []);
+        setBookings(cached.bookings || []);
+        setRequestedC2cIds(cached.requestedC2cIds || []);
+        if (userId.startsWith('local-')) {
+          setQueuedSlots(cached.queuedSlots || []);
+          setActiveSlotSkuId(cached.queuedSlots?.[0]?.skuId ?? '');
+        }
       }
-      if (remoteQueues) {
-        setQueuedSlots(remoteQueues);
-        setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+
+      if (!userId.startsWith('local-')) {
+        const [remoteWallet, remoteQueues] = await Promise.all([
+          fetchWalletProfile(userId),
+          fetchUserSmartQueuesApi(userId),
+        ]);
+        if (remoteWallet) {
+          setWalletProfile(remoteWallet);
+          setTransactions(remoteWallet.transactions);
+        }
+        if (remoteQueues) {
+          setQueuedSlots(remoteQueues);
+          setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+        }
       }
     }
   };
 
-  // Boot check: restore existing valid JWT session (NEVER auto-bypass Login screen!)
+  // Boot check: restore existing valid JWT session (or explicit active QA preset; NEVER bypass fresh Login!)
   useEffect(() => {
     let active = true;
     const checkInitialSession = async () => {
@@ -243,11 +286,31 @@ export function App() {
       if (!active) return;
 
       if (existingSession?.user?.id) {
+        try {
+          window.localStorage.removeItem(OFFLINE_DEMO_SESSION_KEY);
+        } catch {
+          // Ignore storage error
+        }
         await hydrateWorkspaceDatasets(existingSession.user.id);
         if (!active) return;
         setIsAuthenticated(true);
+      } else {
+        let savedDemoPreset: string | null = null;
+        try {
+          savedDemoPreset = window.localStorage.getItem(OFFLINE_DEMO_SESSION_KEY);
+        } catch {
+          savedDemoPreset = null;
+        }
+        if (
+          savedDemoPreset === 'BUYER_VN' ||
+          savedDemoPreset === 'SELLER_VN' ||
+          savedDemoPreset === 'BUYER_US' ||
+          savedDemoPreset === 'SELLER_UK'
+        ) {
+          await handleDemoLogin(savedDemoPreset);
+        }
       }
-      setAuthReady(true);
+      if (active) setAuthReady(true);
     };
     void checkInitialSession();
     return () => {
@@ -255,6 +318,29 @@ export function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Persist slots, paid status, bookings & offline wallet continuously so F5 reload never drops state
+  useEffect(() => {
+    if (!isAuthenticated || !walletProfile.userId) return;
+    writePersistedUserState(walletProfile.userId, {
+      queuedSlots,
+      paidSkuIds,
+      bookings,
+      requestedC2cIds,
+      offlineCredits: walletProfile.source === 'LOCAL_SNAPSHOT' ? walletProfile.credits : undefined,
+      offlineTransactions: walletProfile.source === 'LOCAL_SNAPSHOT' ? transactions : undefined,
+    });
+  }, [
+    isAuthenticated,
+    walletProfile.userId,
+    walletProfile.source,
+    walletProfile.credits,
+    transactions,
+    queuedSlots,
+    paidSkuIds,
+    bookings,
+    requestedC2cIds,
+  ]);
 
   // Subscribe to real-time SSE / Auto-Monitor alerts while authenticated
   useEffect(() => {
@@ -672,6 +758,11 @@ export function App() {
   };
 
   const handleJwtAuthSuccess = async (session: AuthSessionResponse): Promise<void> => {
+    try {
+      window.localStorage.removeItem(OFFLINE_DEMO_SESSION_KEY);
+    } catch {
+      // Ignore storage error
+    }
     if (session.user?.id) {
       await hydrateWorkspaceDatasets(session.user.id);
     }
@@ -684,6 +775,11 @@ export function App() {
     setActiveDemoPreset(preset);
     const loginRes = await demoLoginApi({ preset });
     if (loginRes?.user?.id) {
+      try {
+        window.localStorage.removeItem(OFFLINE_DEMO_SESSION_KEY);
+      } catch {
+        // Ignore storage error
+      }
       await hydrateWorkspaceDatasets(loginRes.user.id);
       const remoteWallet = await fetchWalletProfile(loginRes.user.id);
       if (remoteWallet) {
@@ -693,32 +789,45 @@ export function App() {
     }
 
     const fallback = OFFLINE_DEMO_PROFILES[preset];
+    const offlineId = `local-${preset.toLowerCase()}`;
+    const cached = readPersistedUserState(offlineId);
+    const defaultTransactions: EscrowTransactionEntry[] = [
+      {
+        id: `tx-demo-${Date.now()}`,
+        type: 'TOPUP',
+        amount: fallback.credits,
+        balanceAfter: fallback.credits,
+        currency: REGIONS[fallback.region].currency,
+        description: `Demo Account: ${fallback.fullName}`,
+        createdAt: new Date().toISOString(),
+      },
+    ];
+    const resolvedCredits = cached?.offlineCredits ?? fallback.credits;
+    const resolvedTransactions = cached?.offlineTransactions ?? defaultTransactions;
+
     const offlineProfile: WalletProfile = {
-      userId: `local-${preset.toLowerCase()}`,
+      userId: offlineId,
       fullName: fallback.fullName,
       email: fallback.email,
       tier: fallback.tier,
-      credits: fallback.credits,
+      credits: resolvedCredits,
       countryCode: fallback.region,
       preferredCurrency: REGIONS[fallback.region].currency,
       source: 'LOCAL_SNAPSHOT',
-      transactions: [
-        {
-          id: `tx-demo-${Date.now()}`,
-          type: 'TOPUP',
-          amount: fallback.credits,
-          balanceAfter: fallback.credits,
-          currency: REGIONS[fallback.region].currency,
-          description: `Demo Account: ${fallback.fullName}`,
-          createdAt: new Date().toISOString(),
-        },
-      ],
+      transactions: resolvedTransactions,
     };
+    try {
+      window.localStorage.setItem(OFFLINE_DEMO_SESSION_KEY, preset);
+    } catch {
+      // Ignore storage error
+    }
     setWalletProfile(offlineProfile);
-    setTransactions(offlineProfile.transactions);
-    setQueuedSlots([]);
-    setPaidSkuIds([]);
-    setBookings([]);
+    setTransactions(resolvedTransactions);
+    setQueuedSlots(cached?.queuedSlots ?? []);
+    setActiveSlotSkuId(cached?.queuedSlots?.[0]?.skuId ?? '');
+    setPaidSkuIds(cached?.paidSkuIds ?? []);
+    setBookings(cached?.bookings ?? []);
+    setRequestedC2cIds(cached?.requestedC2cIds ?? []);
     await hydrateWorkspaceDatasets();
     setIsAuthenticated(true);
     return offlineProfile;
@@ -726,6 +835,11 @@ export function App() {
 
   const handleLogout = () => {
     logoutUserApi();
+    try {
+      window.localStorage.removeItem(OFFLINE_DEMO_SESSION_KEY);
+    } catch {
+      // Ignore storage error
+    }
     setIsAuthenticated(false);
     setQueuedSlots([]);
     setPaidSkuIds([]);

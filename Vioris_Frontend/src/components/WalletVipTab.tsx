@@ -230,14 +230,22 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   const handleConfirmPayOS = async () => {
     if (!payosOrder) return;
     await triggerCheckoutImpact();
-    if (payosOrder.payment.checkoutUrl) {
+    if (payosOrder.mode === 'PAYOS_LIVE' && payosOrder.payment.checkoutUrl) {
       window.open(payosOrder.payment.checkoutUrl, '_blank', 'noopener,noreferrer');
+      await onRefreshWallet();
+      showToast(
+        isVi
+          ? `Đang chờ xác nhận webhook PayOS #${payosOrder.payment.orderCode}. Bấm Làm mới sau khi chuyển khoản.`
+          : `Awaiting PayOS webhook #${payosOrder.payment.orderCode}. Click Sync after transfer.`
+      );
+      return;
     }
+
     await onRefreshWallet();
     showToast(
       isVi
-        ? `Đang chờ xác nhận webhook PayOS #${payosOrder.payment.orderCode}. Bấm Làm mới sau khi chuyển khoản.`
-        : `Awaiting PayOS webhook #${payosOrder.payment.orderCode}. Click Refresh after payment.`
+        ? `PayOS Preview (#${payosOrder.payment.orderCode}): Chưa gắn key PayOS Live trên Backend — hiển thị VietQR mẫu.`
+        : `PayOS Preview (#${payosOrder.payment.orderCode}): PayOS Live keys not configured yet; showing sample VietQR.`
     );
   };
 
@@ -614,15 +622,17 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                       {t('wallet.confirmDemoPayos', { cr: payosOrder.creditsToAdd })}
                     </span>
                   </button>
-                  <a
-                    href={payosOrder.payment.checkoutUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn--secondary flex h-10 items-center justify-center gap-1 rounded-[10px] border-zinc-700 bg-[#18181C] px-2.5 font-mono text-[10.5px] text-zinc-200"
-                  >
-                    <span>PayOS</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
+                  {payosOrder.mode === 'PAYOS_LIVE' && payosOrder.payment.checkoutUrl && (
+                    <a
+                      href={payosOrder.payment.checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn--secondary flex h-10 items-center justify-center gap-1 rounded-[10px] border-zinc-700 bg-[#18181C] px-2.5 font-mono text-[10.5px] text-zinc-200"
+                    >
+                      <span>PayOS</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
                 </div>
               </div>
             ) : (

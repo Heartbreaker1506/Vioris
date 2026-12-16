@@ -79,6 +79,16 @@ function apiUrl(path: string): string {
   return `${getConfiguredApiBase()}${path}`;
 }
 
+function formatApiError(err: unknown, fallback = 'Backend unreachable'): string {
+  if (err instanceof Error) {
+    if (err.name === 'AbortError' || err.message.toLowerCase().includes('aborted')) {
+      return 'Server đang khởi động (cold start) hoặc không phản hồi. Hãy thử lại sau vài giây.';
+    }
+    return err.message;
+  }
+  return fallback;
+}
+
 export async function checkBackendHealthApi(): Promise<{
   ok: boolean;
   sseSupported?: boolean;
@@ -251,10 +261,10 @@ export async function registerUserApi(params: {
       apiUrl('/api/v1/auth/register'),
       {
         method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
       },
-      5500
+      15000
     );
     const data = await res.json();
     if (!res.ok || !data?.success || data?.backendOffline) {
@@ -269,7 +279,7 @@ export async function registerUserApi(params: {
     return {
       ok: false,
       fromBackend: false,
-      error: err instanceof Error ? err.message : 'Backend unreachable',
+      error: formatApiError(err),
     };
   }
 }
@@ -283,10 +293,10 @@ export async function loginUserApi(params: {
       apiUrl('/api/v1/auth/login'),
       {
         method: 'POST',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
       },
-      5500
+      15000
     );
     const data = await res.json();
     if (!res.ok || !data?.success || data?.backendOffline) {
@@ -301,7 +311,7 @@ export async function loginUserApi(params: {
     return {
       ok: false,
       fromBackend: false,
-      error: err instanceof Error ? err.message : 'Backend unreachable',
+      error: formatApiError(err),
     };
   }
 }
@@ -313,7 +323,7 @@ export async function fetchMeApi(): Promise<AuthSessionResponse | null> {
     const res = await fetchWithTimeout(
       apiUrl('/api/v1/auth/me'),
       { headers: authHeaders() },
-      4000
+      10000
     );
     if (!res.ok) {
       if (res.status === 401) setStoredJwt(null);
@@ -772,7 +782,7 @@ export async function joinSmartQueueApi(params: {
             autoReserve: true,
           }),
         },
-        4500
+        12000
       );
       const data = await res.json();
       if (!data?.backendOffline) {
@@ -1016,7 +1026,7 @@ export async function createC2CListingApi(
             meetupLng,
           }),
         },
-        4500
+        12000
       );
       const data = await res.json();
       if (res.ok && data?.success && data?.listing && !data?.backendOffline) {
@@ -1576,7 +1586,7 @@ export async function createPayOSTopupOrder(params: {
             cancelUrl: `${window.location.origin}${window.location.pathname}?tab=wallet&payos=cancel`,
           }),
         },
-        4500
+        12000
       );
       if (res.ok) {
         const data = await res.json();
@@ -1643,7 +1653,7 @@ export async function createGlobalStripeCheckoutApi(params: {
           cancelUrl: `${baseReturn}?tab=wallet&stripe=cancel`,
         }),
       },
-      6500
+      15000
     );
     const data = await res.json();
     if (data?.backendOffline) {
@@ -1671,7 +1681,7 @@ export async function createGlobalStripeCheckoutApi(params: {
     return {
       ok: false,
       fromBackend: false,
-      error: err instanceof Error ? err.message : 'Network error creating Stripe Checkout',
+      error: formatApiError(err, 'Network error creating Stripe Checkout'),
     };
   }
 }
