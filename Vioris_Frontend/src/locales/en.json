@@ -11,10 +11,27 @@
       "wallet": "Wallet & VIP"
     }
   },
+  "auth": {
+    "title": "Sign In to Vioris",
+    "subtitle": "Live SKU scarcity radar, 100% insured Smart Queue & privacy-safe Fair-Meet.",
+    "tabLogin": "Sign In",
+    "tabRegister": "Register",
+    "fullNameLabel": "Full Name (optional)",
+    "emailLabel": "Email",
+    "passwordLabel": "Password (min 6 chars)",
+    "loginBtn": "Sign In",
+    "registerBtn": "Create Account",
+    "submitting": "Authenticating...",
+    "serverOnline": "Server Online",
+    "serverOffline": "Server Offline",
+    "serverConfigBtn": "API URL",
+    "demoToggleBtn": "QA Test · 4 Demo Accounts",
+    "logoutBtn": "Sign Out"
+  },
   "scanner": {
     "status": "LIVE SCANNER: PopMart · Ticketbox · Melon",
-    "sourceLive": "API",
-    "sourceSnapshot": "50",
+    "sourceLive": "LIVE API",
+    "sourceSnapshot": "OFFLINE",
     "scanConcertsBtn": "Scan Ticketbox · Melon",
     "scanningConcerts": "Scanning concerts...",
     "scanConcertsDone": "Synced {{count}} live concert drops"
@@ -161,8 +178,8 @@
     "creditsUnit": "Credits",
     "vipBadge": "VIP PASS ACTIVE",
     "freeBadge": "STANDARD PASS",
-    "syncBackend": "Live Backend DB",
-    "syncSnapshot": "Local Snapshot",
+    "syncBackend": "Live Cloud DB",
+    "syncSnapshot": "Offline Mode",
     "vipPerksTitle": "VIP Pass Benefits",
     "vipPerks": "Priority Queue +25% · 100% No-Win Refund · 02:00 AM Drop Siren",
     "activateVipBtn": "Upgrade VIP Pass (-100 CR)",

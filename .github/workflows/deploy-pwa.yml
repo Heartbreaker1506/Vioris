@@ -46,6 +46,11 @@ jobs:
           name: vioris-pwa-dist
           path: Vioris_Frontend/dist
 
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Upload GitHub Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -53,7 +58,6 @@ jobs:
 
   deploy-pages:
     needs: build
-    continue-on-error: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

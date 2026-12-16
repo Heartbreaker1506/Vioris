@@ -17,12 +17,38 @@ import type {
   WalletProfile,
 } from '../types/vioris';
 
-const API_BASE = ((import.meta as { env?: Record<string, string> }).env?.VITE_API_URL || '').replace(
+const ENV_API_BASE = ((import.meta as { env?: Record<string, string> }).env?.VITE_API_URL || '').replace(
   /\/$/,
   ''
 );
 const OSRM_PUBLIC_URL = 'https://router.project-osrm.org';
 const JWT_STORAGE_KEY = 'vioris_jwt';
+const API_OVERRIDE_KEY = 'vioris_api_url';
+
+export function getConfiguredApiBase(): string {
+  try {
+    const custom = window.localStorage.getItem(API_OVERRIDE_KEY);
+    if (custom && /^https?:\/\//i.test(custom.trim())) {
+      return custom.trim().replace(/\/$/, '');
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return ENV_API_BASE;
+}
+
+export function setConfiguredApiBase(url: string | null): void {
+  try {
+    const cleaned = (url || '').trim().replace(/\/$/, '');
+    if (cleaned && /^https?:\/\//i.test(cleaned)) {
+      window.localStorage.setItem(API_OVERRIDE_KEY, cleaned);
+    } else {
+      window.localStorage.removeItem(API_OVERRIDE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function getStoredJwt(): string | null {
   try {
@@ -50,7 +76,62 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 }
 
 function apiUrl(path: string): string {
-  return `${API_BASE}${path}`;
+  return `${getConfiguredApiBase()}${path}`;
+}
+
+export async function checkBackendHealthApi(): Promise<{
+  ok: boolean;
+  sseSupported?: boolean;
+  lastCompletedAt?: string | null;
+  restockAlertsCreated?: number;
+}> {
+  try {
+    const res = await fetchWithTimeout(apiUrl('/api/v1/health'), { headers: authHeaders() }, 4000);
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline) return { ok: false };
+    const autoMon = data.autoMonitor as Record<string, unknown> | undefined;
+    const summary = autoMon?.lastSummary as Record<string, unknown> | undefined;
+    return {
+      ok: true,
+      sseSupported: Boolean(data?.sseSupported || autoMon?.sseSupported),
+      lastCompletedAt: autoMon?.lastCompletedAt ? String(autoMon.lastCompletedAt) : null,
+      restockAlertsCreated:
+        summary?.restockAlertsCreated !== undefined ? Number(summary.restockAlertsCreated) : 0,
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function fetchMonitorStatusApi(): Promise<{
+  ok: boolean;
+  cycleCount: number;
+  lastCompletedAt: string | null;
+  restockAlertsCreated: number;
+}> {
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/monitor/status'),
+      { headers: authHeaders() },
+      4000
+    );
+    if (!res.ok) return { ok: false, cycleCount: 0, lastCompletedAt: null, restockAlertsCreated: 0 };
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline) {
+      return { ok: false, cycleCount: 0, lastCompletedAt: null, restockAlertsCreated: 0 };
+    }
+    const w = (data.worker as Record<string, unknown> | undefined) ?? {};
+    const summary = (w.lastSummary as Record<string, unknown> | undefined) ?? {};
+    return {
+      ok: true,
+      cycleCount: Number(w.cycleCount || 0),
+      lastCompletedAt: w.lastCompletedAt ? String(w.lastCompletedAt) : null,
+      restockAlertsCreated: Number(summary.restockAlertsCreated || 0),
+    };
+  } catch {
+    return { ok: false, cycleCount: 0, lastCompletedAt: null, restockAlertsCreated: 0 };
+  }
 }
 
 async function fetchWithTimeout(
@@ -82,7 +163,7 @@ export async function probeLivePopmartScrape(
   try {
     const res = await fetchWithTimeout(
       apiUrl(`/api/v1/popmart/scrape?setId=${setId}`),
-      {},
+      { headers: authHeaders() },
       3500
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -170,7 +251,7 @@ export async function registerUserApi(params: {
       apiUrl('/api/v1/auth/register'),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       },
       5500
@@ -202,7 +283,7 @@ export async function loginUserApi(params: {
       apiUrl('/api/v1/auth/login'),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       },
       5500
@@ -263,7 +344,7 @@ export async function demoLoginApi(params: {
       apiUrl('/api/v1/auth/demo-login'),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       },
       4500
@@ -520,8 +601,8 @@ export async function fetchLiveDropFeed(
 
   try {
     const [targetsRes, concertsRes] = await Promise.all([
-      fetchWithTimeout(apiUrl('/api/v1/popmart/targets'), {}, 4000),
-      fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), {}, 4000),
+      fetchWithTimeout(apiUrl('/api/v1/popmart/targets'), { headers: authHeaders() }, 4000),
+      fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), { headers: authHeaders() }, 4000),
     ]);
 
     const targetsData = targetsRes.ok ? await targetsRes.json() : null;
@@ -580,8 +661,16 @@ export async function scanAllConcertsApi(currency: CurrencyCode = 'USD'): Promis
   concerts: DropCatalogItem[];
 }> {
   try {
-    await fetchWithTimeout(apiUrl('/api/v1/concerts/scan-all'), { method: 'POST' }, 6000);
-    const listRes = await fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), {}, 4000);
+    await fetchWithTimeout(
+      apiUrl('/api/v1/concerts/scan-all'),
+      { method: 'POST', headers: authHeaders() },
+      6000
+    );
+    const listRes = await fetchWithTimeout(
+      apiUrl(`/api/v1/concerts?currency=${currency}`),
+      { headers: authHeaders() },
+      4000
+    );
     if (!listRes.ok) throw new Error(`HTTP ${listRes.status}`);
     const listData = await listRes.json();
     if (!listData?.success || !Array.isArray(listData?.concerts)) {
@@ -757,7 +846,11 @@ export async function fetchPartnerVenues(
 ): Promise<{ hubs: SafeExchangeHub[]; source: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT' }> {
   try {
     const query = countryCode ? `?countryCode=${countryCode}` : '';
-    const res = await fetchWithTimeout(apiUrl(`/api/v1/fair-meet/venues${query}`), {}, 3500);
+    const res = await fetchWithTimeout(
+      apiUrl(`/api/v1/fair-meet/venues${query}`),
+      { headers: authHeaders() },
+      3500
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data?.success || data?.backendOffline || !Array.isArray(data?.venues) || data.venues.length === 0) {
@@ -810,7 +903,11 @@ export async function fetchC2CListings(
   currency: CurrencyCode = 'USD'
 ): Promise<{ listings: C2CListing[]; source: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT' }> {
   try {
-    const res = await fetchWithTimeout(apiUrl(`/api/v1/trades?currency=${currency}`), {}, 3500);
+    const res = await fetchWithTimeout(
+      apiUrl(`/api/v1/trades?currency=${currency}`),
+      { headers: authHeaders() },
+      3500
+    );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data?.success || data?.backendOffline || !Array.isArray(data?.listings) || data.listings.length === 0) {
@@ -1030,7 +1127,7 @@ export async function calculateTwoPersonFairMeet(params: {
       apiUrl('/api/v1/fair-meet/calculate'),
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           participants: [
             { id: 'seller', name: seller.name, latitude: seller.latitude, longitude: seller.longitude },
@@ -1577,4 +1674,113 @@ export async function createGlobalStripeCheckoutApi(params: {
       error: err instanceof Error ? err.message : 'Network error creating Stripe Checkout',
     };
   }
+}
+
+/* ============================================================================
+ * 7. Real-Time Drop Restock Stream (SSE when available + Auto-Monitor Polling)
+ * ============================================================================ */
+
+export interface RealtimeDropEvent {
+  skuCode: string;
+  name: string;
+  stockStatus?: string;
+  checkoutUrl?: string | null;
+}
+
+export function subscribeRealtimeMonitor(params: {
+  currency: CurrencyCode;
+  enabled: boolean;
+  onFeedUpdate: (items: DropCatalogItem[], source: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT') => void;
+  onRestockAlert: (event: RealtimeDropEvent) => void;
+}): () => void {
+  const { currency, enabled, onFeedUpdate, onRestockAlert } = params;
+  if (!enabled) return () => {};
+
+  let disposed = false;
+  let eventSource: EventSource | null = null;
+  let pollTimer: number | null = null;
+  let lastCycleCount = -1;
+  let lastAlertsCount = -1;
+  const knownLiveIds = new Set<string>();
+
+  const pollOnce = async () => {
+    if (disposed) return;
+    const status = await fetchMonitorStatusApi();
+    if (disposed || !status.ok) return;
+
+    const cycleAdvanced = lastCycleCount !== -1 && status.cycleCount > lastCycleCount;
+    const alertTriggered = lastAlertsCount !== -1 && status.restockAlertsCreated > lastAlertsCount;
+    lastCycleCount = status.cycleCount;
+    lastAlertsCount = status.restockAlertsCreated;
+
+    if (cycleAdvanced || alertTriggered || knownLiveIds.size === 0) {
+      const feed = await fetchLiveDropFeed(currency);
+      if (disposed) return;
+      onFeedUpdate(feed.items, feed.source);
+
+      if (knownLiveIds.size === 0) {
+        feed.items.forEach((item) => {
+          if (item.status === 'LIVE_DROP') knownLiveIds.add(item.id);
+        });
+      } else {
+        const newlyLive = feed.items.find(
+          (item) => item.status === 'LIVE_DROP' && !knownLiveIds.has(item.id)
+        );
+        feed.items.forEach((item) => {
+          if (item.status === 'LIVE_DROP') knownLiveIds.add(item.id);
+        });
+        if (newlyLive || alertTriggered) {
+          onRestockAlert({
+            skuCode: newlyLive?.skuCode || 'PM-675-MAC-SEC',
+            name: newlyLive?.nameVi || 'PopMart / Concert Secret Restock',
+            stockStatus: 'IN_STOCK',
+            checkoutUrl: newlyLive?.capturedCartUrl ?? null,
+          });
+        }
+      }
+    }
+  };
+
+  void (async () => {
+    const health = await checkBackendHealthApi();
+    if (disposed || !health.ok) return;
+
+    if (health.sseSupported && typeof EventSource !== 'undefined') {
+      try {
+        const token = getStoredJwt();
+        const streamUrl = token
+          ? `${apiUrl('/api/v1/monitor/stream')}?token=${encodeURIComponent(token)}`
+          : apiUrl('/api/v1/monitor/stream');
+        eventSource = new EventSource(streamUrl);
+        eventSource.addEventListener('restock', (ev) => {
+          try {
+            const payload = JSON.parse((ev as MessageEvent).data) as RealtimeDropEvent;
+            onRestockAlert(payload);
+            void pollOnce();
+          } catch {
+            // Ignore malformed SSE payload
+          }
+        });
+      } catch {
+        // Fallback smoothly to monitor polling
+      }
+    }
+
+    await pollOnce();
+    pollTimer = window.setInterval(() => {
+      void pollOnce();
+    }, 20000);
+  })();
+
+  return () => {
+    disposed = true;
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+    if (pollTimer !== null) {
+      window.clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  };
 }

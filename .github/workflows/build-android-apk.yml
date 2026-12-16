@@ -31,13 +31,29 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Configure Preinstalled Android SDK & Licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "Android SDK directory missing at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          CMDLINE_BIN=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1 || true)
+          if [ -n "$CMDLINE_BIN" ]; then
+            yes | "$CMDLINE_BIN" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            "$CMDLINE_BIN" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
 
       - name: Build Web Bundle & Capacitor Android Project
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
         run: |
           npm ci
           npm run build
           npm install @capacitor/android@^6.2.0 --no-save
+          rm -rf android
           npx cap add android
           npx cap sync android
           node - << 'EOF'
@@ -58,7 +74,7 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload Vioris Android Debug APK
         uses: actions/upload-artifact@v4

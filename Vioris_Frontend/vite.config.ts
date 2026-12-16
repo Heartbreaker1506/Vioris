@@ -24,9 +24,13 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    chunkSizeWarningLimit: 900,
     rollupOptions: {
       output: {
         manualChunks: {
+          vendor: ['react', 'react-dom'],
+          i18n: ['i18next', 'react-i18next'],
+          icons: ['lucide-react'],
           maplibre: ['maplibre-gl'],
           capacitor: ['@capacitor/core', '@capacitor/haptics'],
         },

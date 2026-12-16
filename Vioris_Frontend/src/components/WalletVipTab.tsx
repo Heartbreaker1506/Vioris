@@ -4,6 +4,8 @@ import {
   AlertCircle,
   BellRing,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Crown,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
   LogOut,
   QrCode,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sparkles,
   UserCircle2,
@@ -21,8 +24,8 @@ import {
 import {
   createGlobalStripeCheckoutApi,
   createPayOSTopupOrder,
-  loginUserApi,
-  registerUserApi,
+  getConfiguredApiBase,
+  setConfiguredApiBase,
 } from '../services/viorisApi';
 import type {
   DemoPreset,
@@ -39,7 +42,6 @@ interface WalletVipTabProps {
   transactions: EscrowTransactionEntry[];
   activeDemoPreset?: DemoPreset;
   onDemoLogin: (preset: DemoPreset) => Promise<WalletProfile | null>;
-  onAuthSuccess: (userId: string) => Promise<WalletProfile | null>;
   onRefreshWallet: () => Promise<WalletProfile | null>;
   onLogout: () => void;
   onActivateVip: () => boolean;
@@ -133,7 +135,6 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   transactions,
   activeDemoPreset = 'BUYER_VN',
   onDemoLogin,
-  onAuthSuccess,
   onRefreshWallet,
   onLogout,
   onActivateVip,
@@ -152,16 +153,26 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   const [stripeCheckoutUrl, setStripeCheckoutUrl] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-
-  const [authMode, setAuthMode] = useState<'none' | 'login' | 'register'>('none');
-  const [authEmail, setAuthEmail] = useState<string>('');
-  const [authPassword, setAuthPassword] = useState<string>('');
-  const [authFullName, setAuthFullName] = useState<string>('');
-  const [isSubmittingAuth, setIsSubmittingAuth] = useState<boolean>(false);
+  const [qaDrawerOpen, setQaDrawerOpen] = useState<boolean>(false);
+  const [apiInput, setApiInput] = useState<string>(() => getConfiguredApiBase());
 
   useEffect(() => {
     setGateway(region === 'VN' ? 'payos' : 'stripe');
   }, [region]);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('stripe') === 'success' || q.get('payos') === 'success') {
+      setStatusToast(
+        i18n.language === 'vi'
+          ? 'Đã quay về từ cổng thanh toán · Đang đồng bộ số dư từ Webhook...'
+          : 'Returned from checkout · Syncing wallet balance from Webhook...'
+      );
+      void onRefreshWallet();
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pack = CREDIT_PACKS[selectedPackIdx] ?? CREDIT_PACKS[1];
   const isVi = i18n.language === 'vi';
@@ -194,45 +205,10 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
     }
   };
 
-  const handleRealAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!authEmail.trim() || authPassword.length < 6) {
-      showError(isVi ? 'Nhập email hợp lệ & mật khẩu >= 6 ký tự' : 'Enter valid email & password >= 6 chars');
-      return;
-    }
-    setIsSubmittingAuth(true);
+  const handleSaveServerUrl = async () => {
     void triggerLightTap();
-    try {
-      const currency = region === 'UK' ? 'GBP' : region === 'VN' ? 'VND' : 'USD';
-      const res =
-        authMode === 'register'
-          ? await registerUserApi({
-              email: authEmail.trim(),
-              password: authPassword,
-              fullName: authFullName.trim() || undefined,
-              countryCode: region,
-              preferredCurrency: currency,
-            })
-          : await loginUserApi({
-              email: authEmail.trim(),
-              password: authPassword,
-            });
-
-      if (!res.ok || !res.user?.id) {
-        showError(res.error || 'Authentication failed');
-        return;
-      }
-      await onAuthSuccess(res.user.id);
-      setAuthMode('none');
-      setAuthPassword('');
-      showToast(
-        isVi
-          ? `Xin chào ${res.user.fullName} · ${res.user.credits} CR`
-          : `Signed in as ${res.user.fullName} · ${res.user.credits} CR`
-      );
-    } finally {
-      setIsSubmittingAuth(false);
-    }
+    setConfiguredApiBase(apiInput);
+    await handleRefreshBalance();
   };
 
   const handleGeneratePayOS = async () => {
@@ -378,143 +354,118 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
             </div>
           </div>
 
-          {/* Real JWT Account Auth + Internal Demo Switcher */}
+          {/* JWT Session Actions + Collapsible Compact QA Demo Switcher */}
           <div className="mt-2.5 space-y-2 rounded-[12px] border border-zinc-800 bg-[#09090B] p-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
               <span className="flex items-center gap-1.5 font-semibold text-zinc-300">
                 <KeyRound className="h-3.5 w-3.5 text-[#10B981]" />
-                <span>{isVi ? 'Tài khoản JWT / Test nội bộ' : 'JWT Account / Internal QA'}</span>
+                <span>{isVi ? 'Phiên JWT đang hoạt động' : 'Active JWT Session'}</span>
               </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setAuthMode(authMode === 'login' ? 'none' : 'login')}
-                  className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${
-                    authMode === 'login'
-                      ? 'border-[#10B981] bg-[#10B981]/20 text-[#10B981]'
-                      : 'border-zinc-700 bg-[#111114] text-zinc-300'
-                  }`}
-                >
-                  {isVi ? 'Đăng nhập' : 'Login'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAuthMode(authMode === 'register' ? 'none' : 'register')}
-                  className={`rounded-[6px] border px-2 py-0.5 text-[10px] font-semibold ${
-                    authMode === 'register'
-                      ? 'border-[#F59E0B] bg-[#F59E0B]/20 text-[#F59E0B]'
-                      : 'border-zinc-700 bg-[#111114] text-zinc-300'
-                  }`}
-                >
-                  {isVi ? 'Đăng ký' : 'Register'}
-                </button>
+
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void handleRefreshBalance()}
                   disabled={isRefreshingWallet}
                   aria-label="Refresh wallet balance"
-                  className="rounded-[6px] border border-zinc-700 bg-[#111114] px-1.5 py-0.5 text-zinc-300 hover:border-[#10B981]"
+                  className="flex min-h-[28px] items-center gap-1 rounded-[7px] border border-zinc-700 bg-[#111114] px-2 font-semibold text-zinc-200 hover:border-[#10B981]"
                 >
                   <RefreshCw className={`h-3 w-3 ${isRefreshingWallet ? 'animate-spin' : ''}`} />
+                  <span>{isVi ? 'Làm mới' : 'Sync'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={onLogout}
-                  aria-label="Sign out"
-                  className="rounded-[6px] border border-zinc-700 bg-[#111114] px-1.5 py-0.5 text-zinc-400 hover:text-rose-400"
+                  onClick={() => {
+                    void triggerLightTap();
+                    onLogout();
+                  }}
+                  aria-label={t('auth.logoutBtn')}
+                  className="flex min-h-[28px] items-center gap-1 rounded-[7px] border border-rose-500/40 bg-rose-500/10 px-2 font-semibold text-rose-300 hover:bg-rose-500/20"
                 >
                   <LogOut className="h-3 w-3" />
+                  <span>{t('auth.logoutBtn')}</span>
                 </button>
               </div>
             </div>
 
-            {authMode !== 'none' && (
-              <form onSubmit={(e) => void handleRealAuthSubmit(e)} className="space-y-1.5 pt-1">
-                {authMode === 'register' && (
-                  <input
-                    type="text"
-                    placeholder={isVi ? 'Họ và tên (tuỳ chọn)' : 'Full name (optional)'}
-                    value={authFullName}
-                    onChange={(e) => setAuthFullName(e.target.value)}
-                    className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
-                  />
-                )}
-                <input
-                  type="email"
-                  required
-                  placeholder="Email (e.g. collector@vioris.io)"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder={isVi ? 'Mật khẩu (>= 6 ký tự)' : 'Password (>= 6 chars)'}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  className="w-full rounded-[8px] border border-zinc-800 bg-[#111114] px-2.5 py-1.5 font-sans text-[12px] text-[#F4F4F5] placeholder:text-zinc-500"
-                />
-                <button
-                  type="submit"
-                  disabled={isSubmittingAuth}
-                  className="btn w-full rounded-[8px] bg-[#10B981] py-1.5 font-display text-[12px] font-bold text-[#09090B]"
-                >
-                  {isSubmittingAuth
-                    ? '...'
-                    : authMode === 'register'
-                      ? isVi
-                        ? 'Tạo tài khoản & nhận JWT'
-                        : 'Create Account'
-                      : isVi
-                        ? 'Đăng nhập bằng JWT'
-                        : 'Sign In'}
-                </button>
-              </form>
-            )}
+            <div className="border-t border-zinc-800/90 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void triggerLightTap();
+                  setQaDrawerOpen((v) => !v);
+                }}
+                className="flex w-full items-center justify-between font-mono text-[10px] font-semibold text-zinc-400 hover:text-zinc-200"
+              >
+                <span className="flex items-center gap-1.5">
+                  <UserCircle2 className="h-3 w-3 text-[#F59E0B]" />
+                  <span>{t('auth.demoToggleBtn')}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  {isSwitchingDemo && <span className="text-[#F59E0B]">{t('wallet.demoSyncing')}</span>}
+                  {qaDrawerOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </span>
+              </button>
 
-            <div className="flex items-center justify-between pt-0.5 font-mono text-[9.5px] text-zinc-500">
-              <span className="flex items-center gap-1">
-                <UserCircle2 className="h-3 w-3 text-[#F59E0B]" />
-                <span>{t('wallet.demoAccountTitle')}</span>
-              </span>
-              {isSwitchingDemo && (
-                <span className="text-[#F59E0B]">{t('wallet.demoSyncing')}</span>
+              {qaDrawerOpen && (
+                <div className="mt-2 space-y-2">
+                  <div className="v-grid-2 gap-1.5">
+                    {DEMO_PROFILE_OPTIONS.map((opt) => {
+                      const active = opt.preset === activeDemoPreset;
+                      return (
+                        <button
+                          key={opt.preset}
+                          type="button"
+                          disabled={isSwitchingDemo}
+                          onClick={async () => {
+                            void triggerLightTap();
+                            setIsSwitchingDemo(true);
+                            const updated = await onDemoLogin(opt.preset);
+                            setIsSwitchingDemo(false);
+                            if (updated) {
+                              showToast(
+                                t('wallet.demoSwitchedToast', {
+                                  name: updated.fullName,
+                                  credits: updated.credits,
+                                })
+                              );
+                            }
+                          }}
+                          className={`min-h-[30px] rounded-[8px] border px-2 py-1 font-mono text-[10px] font-semibold transition ${
+                            active
+                              ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
+                              : 'border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Server className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                    <input
+                      type="url"
+                      value={apiInput}
+                      onChange={(e) => setApiInput(e.target.value)}
+                      placeholder="https://vioris-backend.onrender.com"
+                      className="h-8 min-w-0 flex-1 rounded-[7px] border border-zinc-800 bg-[#111114] px-2 font-mono text-[10px] text-[#F4F4F5] placeholder:text-zinc-600 focus:border-[#F59E0B] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveServerUrl()}
+                      className="h-8 shrink-0 rounded-[7px] bg-[#10B981] px-2.5 font-mono text-[10px] font-bold text-[#09090B]"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
               )}
-            </div>
-            <div className="v-grid-2 gap-1.5">
-              {DEMO_PROFILE_OPTIONS.map((opt) => {
-                const active = opt.preset === activeDemoPreset;
-                return (
-                  <button
-                    key={opt.preset}
-                    type="button"
-                    disabled={isSwitchingDemo}
-                    onClick={async () => {
-                      void triggerLightTap();
-                      setIsSwitchingDemo(true);
-                      const updated = await onDemoLogin(opt.preset);
-                      setIsSwitchingDemo(false);
-                      if (updated) {
-                        showToast(
-                          t('wallet.demoSwitchedToast', {
-                            name: updated.fullName,
-                            credits: updated.credits,
-                          })
-                        );
-                      }
-                    }}
-                    className={`min-h-[32px] rounded-[8px] border px-2 py-1 font-mono text-[10px] font-semibold transition ${
-                      active
-                        ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
-                        : 'border-zinc-800 bg-[#111114] text-zinc-300 hover:border-zinc-700'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   BellRing,
@@ -10,7 +10,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { FairMeetMapTab } from './components/FairMeetMapTab';
+import { AuthScreen } from './components/AuthScreen';
 import { LiveDropFeedTab } from './components/LiveDropFeedTab';
 import { OnboardingModal } from './components/OnboardingModal';
 import { SmartQueueTab } from './components/SmartQueueTab';
@@ -34,7 +34,14 @@ import {
   logoutUserApi,
   reportMeetupNoShowApi,
   scanAllConcertsApi,
+  subscribeRealtimeMonitor,
+  type AuthSessionResponse,
+  type RealtimeDropEvent,
 } from './services/viorisApi';
+
+const FairMeetMapTab = lazy(() =>
+  import('./components/FairMeetMapTab').then((m) => ({ default: m.FairMeetMapTab }))
+);
 import type {
   C2CListing,
   CreateTradePayload,
@@ -179,11 +186,16 @@ export function App() {
   const [requestedC2cIds, setRequestedC2cIds] = useState<string[]>([]);
   const [bookings, setBookings] = useState<MeetupBookingRecord[]>([]);
 
+  // Mandatory JWT Auth Gate state
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+
   // Modals & 2 AM Alarm Siren state
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
     () => window.localStorage.getItem('vioris_onboarding_done') !== '1'
   );
   const [alarm2AmOpen, setAlarm2AmOpen] = useState<boolean>(false);
+  const [liveRestockAlert, setLiveRestockAlert] = useState<RealtimeDropEvent | null>(null);
 
   // Sync language & region preference
   useEffect(() => {
@@ -195,47 +207,73 @@ export function App() {
     window.localStorage.setItem('vioris_region', region);
   }, [region, i18n]);
 
-  // Hydrate real APIs from Quân's Vioris_Backend on mount (prefer existing JWT session)
+  const hydrateWorkspaceDatasets = async (userId?: string) => {
+    const currency = REGIONS[region].currency;
+    const [feedRes, hubsRes, tradesRes] = await Promise.all([
+      fetchLiveDropFeed(currency),
+      fetchPartnerVenues(),
+      fetchC2CListings(currency),
+    ]);
+    setDrops(feedRes.items);
+    setFeedSource(feedRes.source);
+    setHubs(hubsRes.hubs);
+    setC2cListings(tradesRes.listings);
+
+    if (userId && !userId.startsWith('local-')) {
+      const [remoteWallet, remoteQueues] = await Promise.all([
+        fetchWalletProfile(userId),
+        fetchUserSmartQueuesApi(userId),
+      ]);
+      if (remoteWallet) {
+        setWalletProfile(remoteWallet);
+        setTransactions(remoteWallet.transactions);
+      }
+      if (remoteQueues) {
+        setQueuedSlots(remoteQueues);
+        setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+      }
+    }
+  };
+
+  // Boot check: restore existing valid JWT session (NEVER auto-bypass Login screen!)
   useEffect(() => {
     let active = true;
-    const hydrateFromBackend = async () => {
-      const currency = REGIONS[region].currency;
+    const checkInitialSession = async () => {
       const existingSession = await fetchMeApi();
-      const authSession = existingSession ?? (await demoLoginApi({ preset: 'BUYER_VN' }));
-      const [feedRes, hubsRes, tradesRes] = await Promise.all([
-        fetchLiveDropFeed(currency),
-        fetchPartnerVenues(),
-        fetchC2CListings(currency),
-      ]);
       if (!active) return;
 
-      setDrops(feedRes.items);
-      setFeedSource(feedRes.source);
-      setHubs(hubsRes.hubs);
-      setC2cListings(tradesRes.listings);
-
-      if (authSession?.user?.id) {
-        const [remoteWallet, remoteQueues] = await Promise.all([
-          fetchWalletProfile(authSession.user.id),
-          fetchUserSmartQueuesApi(authSession.user.id),
-        ]);
+      if (existingSession?.user?.id) {
+        await hydrateWorkspaceDatasets(existingSession.user.id);
         if (!active) return;
-        if (remoteWallet) {
-          setWalletProfile(remoteWallet);
-          setTransactions(remoteWallet.transactions);
-        }
-        if (remoteQueues) {
-          setQueuedSlots(remoteQueues);
-          setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
-        }
+        setIsAuthenticated(true);
       }
+      setAuthReady(true);
     };
-    void hydrateFromBackend();
+    void checkInitialSession();
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Subscribe to real-time SSE / Auto-Monitor alerts while authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    return subscribeRealtimeMonitor({
+      currency: REGIONS[region].currency,
+      enabled: true,
+      onFeedUpdate: (items, source) => {
+        setDrops(items);
+        setFeedSource(source);
+      },
+      onRestockAlert: (event) => {
+        setLiveRestockAlert(event);
+        void triggerCheckoutImpact();
+        startDropAlarmSiren();
+        setAlarm2AmOpen(true);
+      },
+    });
+  }, [isAuthenticated, region]);
 
   // Re-fetch C2C display currency breakdown when region switches (if backend online)
   useEffect(() => {
@@ -633,25 +671,11 @@ export function App() {
     return remoteWallet;
   };
 
-  const handleAuthSuccess = async (userId: string): Promise<WalletProfile | null> => {
-    const [remoteWallet, remoteQueues] = await Promise.all([
-      fetchWalletProfile(userId),
-      fetchUserSmartQueuesApi(userId),
-    ]);
-    if (remoteWallet) {
-      setWalletProfile(remoteWallet);
-      setTransactions(remoteWallet.transactions);
+  const handleJwtAuthSuccess = async (session: AuthSessionResponse): Promise<void> => {
+    if (session.user?.id) {
+      await hydrateWorkspaceDatasets(session.user.id);
     }
-    if (remoteQueues) {
-      setQueuedSlots(remoteQueues);
-      setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
-    }
-    return remoteWallet;
-  };
-
-  const handleLogout = () => {
-    logoutUserApi();
-    void handleDemoLogin('BUYER_VN');
+    setIsAuthenticated(true);
   };
 
   const handleDemoLogin = async (
@@ -660,21 +684,10 @@ export function App() {
     setActiveDemoPreset(preset);
     const loginRes = await demoLoginApi({ preset });
     if (loginRes?.user?.id) {
-      const [remoteWallet, remoteQueues] = await Promise.all([
-        fetchWalletProfile(loginRes.user.id),
-        fetchUserSmartQueuesApi(loginRes.user.id),
-      ]);
+      await hydrateWorkspaceDatasets(loginRes.user.id);
+      const remoteWallet = await fetchWalletProfile(loginRes.user.id);
       if (remoteWallet) {
-        setWalletProfile(remoteWallet);
-        setTransactions(
-          remoteWallet.transactions.length > 0
-            ? remoteWallet.transactions
-            : INITIAL_ESCROW_HISTORY
-        );
-        if (remoteQueues) {
-          setQueuedSlots(remoteQueues);
-          setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
-        }
+        setIsAuthenticated(true);
         return remoteWallet;
       }
     }
@@ -705,7 +718,19 @@ export function App() {
     setTransactions(offlineProfile.transactions);
     setQueuedSlots([]);
     setPaidSkuIds([]);
+    setBookings([]);
+    await hydrateWorkspaceDatasets();
+    setIsAuthenticated(true);
     return offlineProfile;
+  };
+
+  const handleLogout = () => {
+    logoutUserApi();
+    setIsAuthenticated(false);
+    setQueuedSlots([]);
+    setPaidSkuIds([]);
+    setBookings([]);
+    setRequestedC2cIds([]);
   };
 
   const handleActivateVip = (): boolean => {
@@ -728,6 +753,7 @@ export function App() {
   };
 
   const handleTrigger2AmAlarm = () => {
+    setLiveRestockAlert(null);
     void triggerCheckoutImpact();
     startDropAlarmSiren();
     setAlarm2AmOpen(true);
@@ -736,10 +762,32 @@ export function App() {
   const handleStop2AmAlarm = (jumpToFeed = false) => {
     stopDropAlarmSiren();
     setAlarm2AmOpen(false);
+    setLiveRestockAlert(null);
     if (jumpToFeed) {
       setActiveTab('radar');
     }
   };
+
+  if (!authReady) {
+    return (
+      <div className="flex h-[100dvh] w-full items-center justify-center bg-[#09090B] font-mono text-[12px] text-zinc-400">
+        Loading Vioris...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <AuthScreen
+        region={region}
+        onChangeRegion={handleRegionChange}
+        onJwtAuthSuccess={handleJwtAuthSuccess}
+        onDemoPresetLogin={async (preset) => {
+          await handleDemoLogin(preset);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex h-[100dvh] w-full justify-center bg-[#060608] text-[#F4F4F5]">
@@ -870,18 +918,26 @@ export function App() {
             />
           )}
           {activeTab === 'fairmeet' && (
-            <FairMeetMapTab
-              region={region}
-              hubs={hubs}
-              listings={c2cListings}
-              walletCredits={walletProfile.credits}
-              requestedC2cIds={requestedC2cIds}
-              bookings={bookings}
-              onCreateTradeListing={handleCreateTradeListing}
-              onRequestFairMeetEscrow={handleRequestFairMeetEscrow}
-              onConfirmBooking={handleConfirmBooking}
-              onReportNoShowBooking={handleReportNoShowBooking}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center bg-[#09090B] font-mono text-[11px] text-zinc-400">
+                  Loading MapLibre 3D Hub...
+                </div>
+              }
+            >
+              <FairMeetMapTab
+                region={region}
+                hubs={hubs}
+                listings={c2cListings}
+                walletCredits={walletProfile.credits}
+                requestedC2cIds={requestedC2cIds}
+                bookings={bookings}
+                onCreateTradeListing={handleCreateTradeListing}
+                onRequestFairMeetEscrow={handleRequestFairMeetEscrow}
+                onConfirmBooking={handleConfirmBooking}
+                onReportNoShowBooking={handleReportNoShowBooking}
+              />
+            </Suspense>
           )}
           {activeTab === 'wallet' && (
             <WalletVipTab
@@ -890,7 +946,6 @@ export function App() {
               transactions={transactions}
               activeDemoPreset={activeDemoPreset}
               onDemoLogin={handleDemoLogin}
-              onAuthSuccess={handleAuthSuccess}
               onRefreshWallet={handleRefreshWallet}
               onLogout={handleLogout}
               onActivateVip={handleActivateVip}
@@ -973,7 +1028,9 @@ export function App() {
               </h2>
 
               <p className="mt-2 font-sans text-[13px] leading-relaxed text-zinc-300">
-                {t('wallet.alarmOverlayBody')}
+                {liveRestockAlert
+                  ? `${liveRestockAlert.skuCode} · ${liveRestockAlert.name} vừa mở bán trực tiếp!`
+                  : t('wallet.alarmOverlayBody')}
               </p>
 
               <div className="mt-5 space-y-2">

@@ -11,10 +11,27 @@
       "wallet": "Ví & VIP"
     }
   },
+  "auth": {
+    "title": "Đăng Nhập Vioris",
+    "subtitle": "Săn drop SKU thật, xếp hàng bảo hiểm 100% & hẹn gặp Fair-Meet an toàn.",
+    "tabLogin": "Đăng nhập",
+    "tabRegister": "Đăng ký",
+    "fullNameLabel": "Họ và tên (tuỳ chọn)",
+    "emailLabel": "Email",
+    "passwordLabel": "Mật khẩu (>= 6 ký tự)",
+    "loginBtn": "Đăng Nhập",
+    "registerBtn": "Tạo Tài Khoản",
+    "submitting": "Đang xác thực...",
+    "serverOnline": "Server Online",
+    "serverOffline": "Chưa nối Server",
+    "serverConfigBtn": "Đổi URL Server",
+    "demoToggleBtn": "QA Test · 4 Tài khoản mẫu",
+    "logoutBtn": "Đăng xuất"
+  },
   "scanner": {
     "status": "LIVE SCANNER: PopMart · Ticketbox · Melon",
-    "sourceLive": "API",
-    "sourceSnapshot": "50",
+    "sourceLive": "LIVE API",
+    "sourceSnapshot": "OFFLINE",
     "scanConcertsBtn": "Quét Ticketbox · Melon",
     "scanningConcerts": "Đang quét vé...",
     "scanConcertsDone": "Đã đồng bộ {{count}} vé concert"
@@ -161,8 +178,8 @@
     "creditsUnit": "Credits",
     "vipBadge": "VIP PASS ĐANG BẬT",
     "freeBadge": "GÓI THƯỜNG",
-    "syncBackend": "Đồng bộ API Quân",
-    "syncSnapshot": "Ví Local Snapshot",
+    "syncBackend": "Server Live DB",
+    "syncSnapshot": "Chưa nối Server",
     "vipPerksTitle": "Quyền lợi VIP Pass",
     "vipPerks": "Ưu tiên Slot +25% · Hoàn cọc 100% · Còi báo động Drop 2h sáng",
     "activateVipBtn": "Nâng cấp VIP Pass (-100 CR)",
