@@ -8,12 +8,15 @@ const {
   scanShopifySite,
   scanPopmartUsUkInventory,
 } = require('../services/shopifyMonitor.service');
+const { getTlsRotationStats } = require('../services/tlsRotation.service');
+const {
+  computeRoiMetrics,
+  syncResalePricesAndRoi,
+} = require('../services/resaleMonitor.service');
+const cacheService = require('../config/redis');
 const prisma = require('../config/prisma');
+const { sendControllerError } = require('../middleware/error.middleware');
 
-/**
- * GET or POST /api/v1/popmart/scrape
- * Scrape a PopMart US or UK product / Pop-Now blindbox set using Safari iPhone 15 TLS spoofing
- */
 async function scrapePopmartHandler(req, res) {
   try {
     const url = req.body?.url || req.query?.url;
@@ -39,17 +42,10 @@ async function scrapePopmartHandler(req, res) {
 
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'PopMart scrape failed');
   }
 }
 
-/**
- * POST /api/v1/popmart/shopify/scan
- * Scan PopMart US (popmart.com/us), PopMart UK (popmart.com/gb), and optional Shopify stores
- */
 async function scanShopifyAndPopmartHandler(req, res) {
   try {
     const { regions, setIds, shopifySites, site, keywords, currency, useCache } = req.body || {};
@@ -70,36 +66,23 @@ async function scanShopifyAndPopmartHandler(req, res) {
 
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Shopify & PopMart scan failed');
   }
 }
 
-/**
- * GET /api/v1/popmart/fingerprint
- * Verify Safari iPhone 15 TLS JA4 and Akamai HTTP/2 fingerprint
- */
 async function checkFingerprintHandler(req, res) {
   try {
     const result = await verifyIphone15Fingerprint();
     return res.status(200).json({
       success: true,
       fingerprint: result,
+      tlsRotation: getTlsRotationStats(),
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Fingerprint check failed');
   }
 }
 
-/**
- * GET /api/v1/popmart/targets
- * List tracked ScarcityTargets in PostgreSQL (supports ?countryCode=US|UK|VN&platform=...)
- */
 async function listScarcityTargetsHandler(req, res) {
   try {
     const where = {};
@@ -127,16 +110,46 @@ async function listScarcityTargetsHandler(req, res) {
       },
       orderBy: { createdAt: 'asc' },
     });
+
+    const enrichedTargets = targets.map((t) => {
+      const retailVnd = t.retailPriceVnd ? Number(t.retailPriceVnd) : null;
+      const resaleVnd = t.resaleRefVnd ? Number(t.resaleRefVnd) : null;
+      const { profitVnd, roiPercent } = computeRoiMetrics(retailVnd, resaleVnd);
+      return {
+        ...t,
+        profitVnd,
+        roiPercent,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      count: targets.length,
-      targets,
+      count: enrichedTargets.length,
+      targets: enrichedTargets,
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
+    return sendControllerError(res, err, 'Failed to load targets');
+  }
+}
+
+async function scanResaleStatsHandler(req, res) {
+  try {
+    const result = await syncResalePricesAndRoi(req.body || {});
+    return res.status(200).json(result);
+  } catch (err) {
+    return sendControllerError(res, err, 'Resale scan failed');
+  }
+}
+
+async function getResaleStatsHandler(req, res) {
+  try {
+    const cached = await cacheService.get('resale:last_sync');
+    return res.status(200).json({
+      success: true,
+      lastSync: cached || null,
     });
+  } catch (err) {
+    return sendControllerError(res, err, 'Failed to read resale stats');
   }
 }
 
@@ -145,4 +158,6 @@ module.exports = {
   scanShopifyAndPopmartHandler,
   checkFingerprintHandler,
   listScarcityTargetsHandler,
+  scanResaleStatsHandler,
+  getResaleStatsHandler,
 };

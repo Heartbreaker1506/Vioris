@@ -22,7 +22,7 @@ router.post('/global/webhook', globalStripeWebhookHandler);
 
 // PayOS VietQR
 router.post('/payos/create', requireAuth, createPayOSOrderHandler);
-router.post('/payos/confirm-webhook', confirmPayOSWebhookHandler);
+router.post('/payos/confirm-webhook', requireAuth, confirmPayOSWebhookHandler);
 router.post('/payos/webhook', payosWebhookHandler);
 router.get('/payos/:orderId', requireAuth, getPayOSOrderHandler);
 router.put('/payos/:orderId', requireAuth, cancelPayOSOrderHandler);

@@ -3,6 +3,7 @@ const {
   createTradeListing,
   getTradeListingById,
 } = require('../services/trade.service');
+const { sendControllerError } = require('../middleware/error.middleware');
 
 async function listTradesHandler(req, res) {
   try {
@@ -13,10 +14,7 @@ async function listTradesHandler(req, res) {
       listings,
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to load trade listings');
   }
 }
 
@@ -33,10 +31,7 @@ async function listMyTradesHandler(req, res) {
       listings,
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to load your trade listings');
   }
 }
 
@@ -51,10 +46,7 @@ async function createTradeHandler(req, res) {
       listing,
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to create trade listing');
   }
 }
 
@@ -69,10 +61,7 @@ async function getTradeDetailHandler(req, res) {
       listing,
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to load trade listing details');
   }
 }
 

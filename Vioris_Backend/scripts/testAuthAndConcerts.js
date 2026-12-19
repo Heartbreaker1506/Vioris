@@ -129,14 +129,18 @@ async function runAuthAndConcertTests() {
     });
     console.log(`   ↩️ Confirm Meetup & Refund: buyerBalance=${confirmData.buyerBalance} CR`);
 
-    // 6. Scan Ticketbox VN & Melon Ticket Global via node-tls-client
+    // 6. Scan Ticketbox VN, Melon Global, Ticketmaster & AXS via node-tls-client + JWT Bearer
     const scanRes = await fetch(`${baseUrl}/api/v1/concerts/scan-all`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
     const scanData = await scanRes.json();
     console.log(
-      `6️⃣ Concert Scan-All: Ticketbox=${scanData.monitors?.ticketboxVN?.httpStatus} (${scanData.monitors?.ticketboxVN?.detectedStockStatus}) | Melon=${scanData.monitors?.melonGlobal?.httpStatus} (${scanData.monitors?.melonGlobal?.detectedStockStatus})`
+      `6️⃣ Concert Scan-All: Ticketbox=${scanData.monitors?.ticketboxVN?.httpStatus} | Melon=${scanData.monitors?.melonGlobal?.httpStatus} | Ticketmaster=${scanData.monitors?.ticketmaster?.httpStatus} | AXS=${scanData.monitors?.axs?.httpStatus} | totalConcerts=${scanData.totalConcertsInDb}`
     );
+    if (!scanRes.ok || scanData.totalConcertsInDb < 15) {
+      throw new Error(`Expected >= 15 concerts across Ticketbox/Melon/Ticketmaster/AXS, got ${scanData.totalConcertsInDb}`);
+    }
 
     console.log('\n🎉 KẾT QUẢ: CORS localhost:5173, Demo Auth + JWT, SmartQueue, Book Meetup 30 CR & Concert Monitors PASS 100%!');
   } finally {

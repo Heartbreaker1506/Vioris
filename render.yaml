@@ -24,8 +24,10 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 7d
+      - key: ALLOW_DEMO_AUTH
+        value: "false"
       - key: CORS_ORIGINS
-        value: https://heartbreaker1506.github.io,http://localhost:5173
+        value: https://heartbreaker1506.github.io,http://localhost:5173,capacitor://localhost,http://localhost
       - key: FRONTEND_BASE_URL
         value: https://heartbreaker1506.github.io/Vioris
       - key: ENABLE_AUTO_MONITOR
@@ -43,6 +45,8 @@ services:
       - key: PAYOS_API_KEY
         sync: false
       - key: PAYOS_CHECKSUM_KEY
+        sync: false
+      - key: TICKETMASTER_API_KEY
         sync: false
 
 databases:

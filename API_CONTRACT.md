@@ -243,27 +243,37 @@ Lấy số dư Credits và lịch sử giao dịch của user hiện tại.
 
 ---
 
-## 6C. Auto-Monitor Background Worker (`/api/v1/monitor`)
+## 6C. Auto-Monitor Background Worker & Real-Time SSE (`/api/v1/monitor`)
 
 ### `GET /api/v1/monitor/status`
-Xem trạng thái worker cào ngầm (`enabled`, `isRunning`, `intervalSec`, `cycleCount`, `lastRunAt`, `lastCompletedAt`, `lastSummary`).
+Xem trạng thái worker cào ngầm (`enabled`, `sseSupported`, `connectedStreamClients`, `isRunning`, `intervalSec`, `cycleCount`, `uptimeSec`, `memoryRssMb`, `watchlist`, `tlsRotation`, `lastSummary`).
 
-### `POST /api/v1/monitor/trigger`
-Kích hoạt ngay 1 chu kỳ quét Watchlist (`PopMart US/UK`, `Shopify`, `Ticketbox VN`, `Melon Ticket Global`) và tự cập nhật `ScarcityTarget` + `DropAlertLog`.
+### `GET /api/v1/monitor/stream?token=<accessToken>` *(Requires JWT `?token=` or `Authorization: Bearer`)*
+Kết nối **Server-Sent Events (SSE)** đẩy cảnh báo thời gian thực (`event: connected`, heartbeat `: keepalive`, và `event: restock`).
+- **Event `restock` payload:** `{ "skuCode": "PM-675-MAC-SEC", "name": "...", "stockStatus": "IN_STOCK", "checkoutUrl": "https://...", "platform": "POPMART_US", "detectedAt": "..." }`
+
+### `GET /api/v1/monitor/watchlist` & `POST /api/v1/monitor/watchlist/reload` *(Requires JWT)*
+Xem Watchlist V2 hiện hành + bộ lọc hàng giả (`antiFakeRules`), hoặc hot-reload file `Watchlist_V2_ThucChien.json` vào Worker mà không cần restart server.
+
+### `POST /api/v1/monitor/trigger` *(Requires JWT)*
+Kích hoạt ngay 1 chu kỳ quét Watchlist (`PopMart US/UK`, `Shopify`, `Ticketbox VN`, `Melon Ticket`, `Ticketmaster US/UK`, `AXS`, và đồng bộ giá Resale + `roiPercent`).
+
+### `POST /api/v1/monitor/test-alert` *(Requires JWT)*
+Bắn ngay 1 sự kiện SSE `restock` để QA test chuông báo động 2h sáng trên Frontend/APK.
 
 ---
 
-## 7. Live Radar: PopMart US/UK & Shopify Restock Monitor
+## 7. Live Radar: PopMart US/UK, TLS Rotation & Black-Market Resale ROI%
 
 ### `GET /api/v1/popmart/targets`
-Danh sách 50+ SKU đang theo dõi (`?countryCode=US|UK|VN&platform=...&category=...`).
+Danh sách 50+ SKU đang theo dõi (`?countryCode=US|UK|VN&platform=...&category=...`), kèm sẵn `roiPercent` & `profitVnd`.
 
-### `GET /api/v1/popmart/scrape` / `POST /api/v1/popmart/scrape`
-Cào trực tiếp PopMart qua TLS Safari iPhone 15 (`node-tls-client`).
+### `GET /api/v1/popmart/scrape` / `POST /api/v1/popmart/scrape` *(Requires JWT)*
+Cào trực tiếp PopMart qua TLS Safari iPhone 15 + lớp xoay TLS dự phòng Chrome/Safari/Firefox/`curl-impersonate` khi gặp `403`.
 - **Query/Body:** `?region=US|UK|ALL&setId=40` (`US` → `popmart.com/us` USD, `UK` → `popmart.com/gb` GBP).
 
-### `POST /api/v1/popmart/shopify/scan`
-Quét kho PopMart US/UK và các Shopify store (`/products.json` + `sitemap.xml`).
+### `POST /api/v1/popmart/shopify/scan` *(Requires JWT)*
+Quét kho PopMart US/UK và các Shopify store (`/products.json` + `sitemap.xml`), tự động lọc hàng giả qua Watchlist V2 Anti-Fake Filter.
 - **Body:**
 ```json
 {
@@ -275,27 +285,38 @@ Quét kho PopMart US/UK và các Shopify store (`/products.json` + `sitemap.xml`
 }
 ```
 
+### `GET /api/v1/popmart/resale-stats` & `POST /api/v1/popmart/resale/scan` *(Scan requires JWT)*
+Quét giá bán lại thực tế từ Shopee VN & TikTok Shop (`?__loader=` JSON), lọc từ khóa `rep / fake / 1:1 / vỏ hộp / quá rẻ`, tính trung vị `resaleRefVnd` và `roiPercent` lưu vào `ScarcityTarget`.
+
 ### `GET /api/v1/popmart/fingerprint`
-Kiểm tra TLS JA4 & Akamai HTTP/2 fingerprint hiện tại.
+Kiểm tra TLS JA4, Akamai HTTP/2 fingerprint và thống kê xoay TLS (`tlsRotation`).
 
 ---
 
-## 8. Concert Tickets (Ticketbox VN & Melon Ticket Quốc Tế)
+## 8. Concert Tickets (Ticketbox VN, Melon Global, Ticketmaster US/UK & AXS)
 
 ### `GET /api/v1/concerts`
-Lấy toàn bộ danh mục Concert Tickets (7 hạng vé Ticketbox VN + các concert quốc tế Melon Ticket / US / UK).
-- **Query Params:** `?countryCode=VN|US|UK&platform=TICKETBOX|MELON_TICKET&currency=USD|GBP|VND`
+Lấy toàn bộ danh mục Concert Tickets (**Ticketbox VN**, **Melon Ticket Global**, **Ticketmaster US/UK**, **AXS UK/US**), kèm `roiPercent` & `priceBreakdown`.
+- **Query Params:** `?countryCode=VN|US|UK&platform=TICKETBOX|MELON_TICKET|TICKETMASTER|AXS&currency=USD|GBP|VND`
 
-### `POST /api/v1/concerts/ticketbox/scan`
-Quét trạng thái vé Ticketbox VN qua `node-tls-client`.
-- **Body (tùy chọn):** `{ "eventUrl": "https://ticketbox.vn/", "targetId": "<optionalUuid>" }`
+### `POST /api/v1/concerts/ticketbox/scan` *(Requires JWT)*
+Quét storefront Ticketbox VN hoặc JSON `event-info` (`{ "eventId": "...", "bookingId": "..." }` hoặc `{ "eventUrl": "https://ticketbox.vn/" }`).
 
-### `POST /api/v1/concerts/melon/scan`
-Quét sự kiện Melon Ticket Global (`tkglobal.melon.com`).
-- **Body (tùy chọn):** `{ "prodId": "209561", "eventUrl": "https://tkglobal.melon.com/main/index.htm?langCd=EN" }`
+### `POST /api/v1/concerts/melon/scan` *(Requires JWT)*
+Quét Melon Ticket Global HTML hoặc API ghế `seatStateInfo.json` (`{ "prodId": "209561", "scheduleNo": "...", "seatId": "..." }`).
 
-### `POST /api/v1/concerts/scan-all`
-Quét đồng bộ cả Ticketbox VN và Melon Ticket Global rồi trả về danh sách concert mới nhất trong DB.
+### `POST /api/v1/concerts/ticketmaster/scan` & `POST /api/v1/concerts/axs/scan` *(Requires JWT)*
+Quét vé US/UK trên Ticketmaster (`TICKETMASTER_API_KEY` nếu có hoặc TLS storefront) và AXS (`{ "countryCode": "US" | "UK" }`).
+
+### `POST /api/v1/concerts/scan-all` *(Requires JWT)*
+Quét đồng bộ cả 4 nguồn (**Ticketbox VN**, **Melon Global**, **Ticketmaster**, **AXS**) rồi trả về danh sách concert mới nhất trong DB.
+
+---
+
+## 8B. Bảo Mật Production & Rate Limit
+
+- `express-rate-limit` áp dụng cho `/api/v1` (riêng `/auth/login`, `/auth/register`, `/auth/demo-login` giới hạn 40 req/15p; các route `/scrape`, `/scan`, `/trigger` giới hạn 30 req/p). Webhooks Stripe/PayOS, `/health` và SSE `/monitor/stream` được miễn giới hạn global.
+- Khi `NODE_ENV=production`: ẩn hoàn toàn stack trace và lỗi DB nội bộ ở HTTP 500, tắt `/auth/demo-login` & `/auth/topup-demo` (trừ khi `ALLOW_DEMO_AUTH=true`), và khóa webhook PayOS nếu chưa cấu hình key thật.
 
 ---
 

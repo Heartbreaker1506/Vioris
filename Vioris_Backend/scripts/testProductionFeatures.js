@@ -203,8 +203,16 @@ async function runProductionFeatureTests() {
     }
     console.log(`4️⃣ Per-user Isolation: User A staked 30 CR (270 CR left); User B cancel attempt blocked (403)`);
 
-    // 6. Auto-Monitor Background Worker cycle trigger
-    const monRes = await fetch(`${baseUrl}/api/v1/monitor/trigger`, { method: 'POST' });
+    // 6. Auto-Monitor Background Worker cycle trigger (JWT protected)
+    const unauthMonRes = await fetch(`${baseUrl}/api/v1/monitor/trigger`, { method: 'POST' });
+    if (unauthMonRes.status !== 401) {
+      throw new Error(`Expected 401 on unauthenticated /monitor/trigger, got ${unauthMonRes.status}`);
+    }
+
+    const monRes = await fetch(`${baseUrl}/api/v1/monitor/trigger`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenA}` },
+    });
     const monData = await monRes.json();
     if (!monRes.ok || !monData.success || !monData.worker?.cycleCount) {
       throw new Error(`Auto-monitor trigger failed: ${JSON.stringify(monData)}`);

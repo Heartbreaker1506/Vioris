@@ -21,10 +21,13 @@ function signJwtToken(user) {
   );
 }
 
-function extractBearerToken(req) {
+function extractBearerToken(req, allowQueryToken = false) {
   const header = req.headers?.authorization || '';
   if (typeof header === 'string' && header.startsWith('Bearer ')) {
     return header.slice(7).trim();
+  }
+  if (allowQueryToken && typeof req.query?.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
   }
   return null;
 }
@@ -93,10 +96,33 @@ async function optionalAuth(req, res, next) {
   return next();
 }
 
+/**
+ * JWT Auth middleware for EventSource / SSE connections where browsers send `?token=...`
+ */
+async function requireAuthStream(req, res, next) {
+  try {
+    const token = extractBearerToken(req, true);
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required for SSE stream (?token= or Bearer header).',
+      });
+    }
+    req.user = await resolveUserFromToken(token);
+    return next();
+  } catch (err) {
+    return res.status(401).json({
+      success: false,
+      error: err.name === 'TokenExpiredError' ? 'Token expired' : 'Invalid or expired SSE token',
+    });
+  }
+}
+
 module.exports = {
   getJwtSecret,
   getJwtExpiresIn,
   signJwtToken,
   requireAuth,
   optionalAuth,
+  requireAuthStream,
 };

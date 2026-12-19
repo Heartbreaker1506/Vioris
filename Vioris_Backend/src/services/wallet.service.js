@@ -140,6 +140,11 @@ async function handlePayOSWebhook(payload) {
   if (payOS) {
     webhookData = payOS.verifyPaymentWebhookData(payload);
   } else {
+    if (String(process.env.NODE_ENV || '').toLowerCase() === 'production') {
+      const err = new Error('PayOS webhook verification keys are not configured in production');
+      err.statusCode = 503;
+      throw err;
+    }
     webhookData = payload?.data || payload;
   }
 

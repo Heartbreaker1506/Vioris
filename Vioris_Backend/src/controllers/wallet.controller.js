@@ -10,6 +10,24 @@ const {
   confirmStripeTopupSession,
 } = require('../services/wallet.service');
 const { getPayOSClient } = require('../config/payos');
+const {
+  resolveStatusCode,
+  formatSafeErrorMessage,
+  sendControllerError,
+} = require('../middleware/error.middleware');
+
+function sendGatewayError(res, err, fallbackMessage) {
+  const status = resolveStatusCode(err);
+  if (status >= 500) {
+    console.error(`[Wallet Error ${status}]`, err?.message || err);
+  }
+  return res.status(status).json({
+    error: -1,
+    success: false,
+    message: formatSafeErrorMessage(err, status, fallbackMessage),
+    data: null,
+  });
+}
 
 async function createPayOSOrderHandler(req, res) {
   try {
@@ -19,11 +37,7 @@ async function createPayOSOrderHandler(req, res) {
     });
     return res.status(200).json({ error: 0, message: 'Success', ...result });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      message: err.message || 'Failed to create PayOS order',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to create PayOS order');
   }
 }
 
@@ -32,11 +46,7 @@ async function getPayOSOrderHandler(req, res) {
     const order = await getPayOSOrderInfo(req.params.orderId);
     return res.status(200).json({ error: 0, message: 'ok', data: order });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      message: err.message || 'failed',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to fetch PayOS order');
   }
 }
 
@@ -48,11 +58,7 @@ async function cancelPayOSOrderHandler(req, res) {
     );
     return res.status(200).json({ error: 0, message: 'ok', data: order });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      message: err.message || 'failed',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to cancel PayOS order');
   }
 }
 
@@ -68,7 +74,7 @@ async function confirmPayOSWebhookHandler(req, res) {
     await payOS.confirmWebhook(req.body?.webhookUrl);
     return res.status(200).json({ error: 0, message: 'ok', data: null });
   } catch (err) {
-    return res.status(500).json({ error: -1, message: err.message, data: null });
+    return sendGatewayError(res, err, 'Failed to confirm PayOS webhook');
   }
 }
 
@@ -77,9 +83,10 @@ async function payosWebhookHandler(req, res) {
     const result = await handlePayOSWebhook(req.body || {});
     return res.status(200).json({ error: 0, message: 'Ok', ...result });
   } catch (err) {
-    return res.status(err.statusCode || 400).json({
+    const status = err.statusCode || 400;
+    return res.status(status).json({
       error: -1,
-      message: err.message,
+      message: formatSafeErrorMessage(err, status, 'Invalid PayOS webhook'),
     });
   }
 }
@@ -89,10 +96,7 @@ async function getMyWalletHandler(req, res) {
     const data = await getUserWallet(req.user.id);
     return res.status(200).json({ success: true, ...data });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to fetch wallet');
   }
 }
 
@@ -107,10 +111,7 @@ async function getWalletHandler(req, res) {
     const data = await getUserWallet(req.params.userId);
     return res.status(200).json({ success: true, ...data });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to fetch wallet');
   }
 }
 
@@ -127,12 +128,7 @@ async function createGlobalCheckoutHandler(req, res) {
       ...result,
     });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      success: false,
-      message: err.message || 'Failed to create Stripe Checkout session',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to create Stripe Checkout session');
   }
 }
 
@@ -142,9 +138,10 @@ async function globalStripeWebhookHandler(req, res) {
     const result = await handleGlobalStripeWebhook(req.body, signature);
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(err.statusCode || 400).json({
+    const status = err.statusCode || 400;
+    return res.status(status).json({
       received: false,
-      error: err.message,
+      error: formatSafeErrorMessage(err, status, 'Stripe webhook rejected'),
     });
   }
 }
@@ -157,11 +154,7 @@ async function createStripeOrderHandler(req, res) {
     });
     return res.status(200).json({ error: 0, message: 'Success', ...result });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      message: err.message || 'Failed to create Stripe test session',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to create Stripe test session');
   }
 }
 
@@ -173,11 +166,7 @@ async function confirmStripeOrderHandler(req, res) {
     });
     return res.status(200).json({ error: 0, message: 'Confirmed', ...result });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      error: -1,
-      message: err.message || 'Failed to confirm Stripe test session',
-      data: null,
-    });
+    return sendGatewayError(res, err, 'Failed to confirm Stripe test session');
   }
 }
 

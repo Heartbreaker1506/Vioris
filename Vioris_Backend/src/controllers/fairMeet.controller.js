@@ -7,17 +7,14 @@ const {
   listUserMeetupBookings,
 } = require('../services/fairMeet.service');
 const prisma = require('../config/prisma');
+const { sendControllerError } = require('../middleware/error.middleware');
 
 async function calculateFairMeetHandler(req, res) {
   try {
     const result = await calculateFairMeetPoint(req.body);
     return res.status(200).json(result);
   } catch (err) {
-    const status = err.statusCode || 500;
-    return res.status(status).json({
-      success: false,
-      error: err.message || 'Internal Server Error while calculating Fair Meet point',
-    });
+    return sendControllerError(res, err, 'Failed to calculate Fair-Meet point');
   }
 }
 
@@ -29,11 +26,7 @@ async function bookMeetupHandler(req, res) {
     });
     return res.status(201).json(result);
   } catch (err) {
-    const status = err.statusCode || 500;
-    return res.status(status).json({
-      success: false,
-      error: err.message || 'Internal Server Error while booking Fair-Meet meetup',
-    });
+    return sendControllerError(res, err, 'Failed to book Fair-Meet meetup');
   }
 }
 
@@ -46,10 +39,7 @@ async function listMyBookingsHandler(req, res) {
       bookings,
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to list bookings');
   }
 }
 
@@ -58,10 +48,7 @@ async function getBookingDetailHandler(req, res) {
     const booking = await getMeetupBookingById(req.params.id, req.user.id);
     return res.status(200).json({ success: true, booking });
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to load booking details');
   }
 }
 
@@ -70,10 +57,7 @@ async function confirmMeetupHandler(req, res) {
     const result = await confirmMeetupBooking(req.params.id, req.user.id);
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to confirm meetup');
   }
 }
 
@@ -86,10 +70,7 @@ async function reportNoShowHandler(req, res) {
     );
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to report meetup no-show');
   }
 }
 
@@ -112,10 +93,7 @@ async function listPartnerVenuesHandler(req, res) {
       venues,
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to fetch partner venues');
   }
 }
 

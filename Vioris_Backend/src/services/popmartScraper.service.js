@@ -1,13 +1,15 @@
 const cheerio = require('cheerio');
-const {
-  initTLS,
-  destroyTLS,
-  Session,
-  ClientIdentifier,
-} = require('node-tls-client');
+const { ClientIdentifier } = require('node-tls-client');
 const prisma = require('../config/prisma');
 const cacheService = require('../config/redis');
 const { toBaseUsd, buildPriceBreakdown } = require('../utils/currency');
+const {
+  PRIMARY_TLS_PROFILES,
+  ensureTLSInitialized,
+  shutdownTLS,
+  createSessionFromProfile,
+  executeTlsGetWithFallback,
+} = require('./tlsRotation.service');
 
 const REGION_CONFIG = {
   US: {
@@ -63,41 +65,10 @@ const BOX_STATUS = {
 /**
  * Safari iPhone 15 TLS & HTTP/2 Profiles to bypass Akamai / Cloudflare JA3/JA4/HTTP2 checks
  */
-const IPHONE_15_PROFILES = [
-  {
-    name: 'Safari iPhone 15 (iOS 17.0)',
-    clientIdentifier: ClientIdentifier.safari_ios_17_0,
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
-  },
-  {
-    name: 'Safari iPhone 15 Pro (iOS 18.0)',
-    clientIdentifier: ClientIdentifier.safari_ios_18_0,
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  },
-  {
-    name: 'Safari iPhone 15 Pro Max (iOS 18.5)',
-    clientIdentifier: ClientIdentifier.safari_ios_18_5,
-    userAgent:
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
-  },
-];
-
-let tlsInitialized = false;
+const IPHONE_15_PROFILES = PRIMARY_TLS_PROFILES;
 
 /**
- * Ensure native node-tls-client binary is initialized once
- */
-async function ensureTLSInitialized() {
-  if (!tlsInitialized) {
-    await initTLS();
-    tlsInitialized = true;
-  }
-}
-
-/**
- * Jittered sleep helper (from popmart-bot-api) to avoid rate-limit / bot detection
+ * Jittered sleep helper (from popmart-bot-api / labubot-popmart) to avoid rate-limit / bot detection
  */
 function delay(rate, jitter = 200) {
   return rate + Math.random() * jitter * 2;
@@ -111,36 +82,8 @@ async function sleep(ms, jitter = 200) {
  * Build a Safari iPhone 15 TLS Session with authentic Apple WebKit HTTP/2 header order
  */
 function createIphone15Session(profileIndex = 0, customOptions = {}) {
-  const profile = IPHONE_15_PROFILES[profileIndex % IPHONE_15_PROFILES.length];
-
-  const session = new Session({
-    clientIdentifier: profile.clientIdentifier,
-    timeout: customOptions.timeout || 15000,
-    randomTlsExtensionOrder: false, // iOS Safari has a deterministic TLS extension order
-    headers: {
-      accept:
-        'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'accept-language': 'en-US,en;q=0.9',
-      'accept-encoding': 'gzip, deflate, br',
-      'user-agent': profile.userAgent,
-      'sec-fetch-dest': 'document',
-      'sec-fetch-mode': 'navigate',
-      'sec-fetch-site': 'none',
-      ...(customOptions.headers || {}),
-    },
-    headerOrder: [
-      'host',
-      'sec-fetch-dest',
-      'user-agent',
-      'accept',
-      'sec-fetch-site',
-      'sec-fetch-mode',
-      'accept-language',
-      'accept-encoding',
-    ],
-  });
-
-  return { session, profile };
+  const profile = IPHONE_15_PROFILES[Math.abs(profileIndex) % IPHONE_15_PROFILES.length];
+  return createSessionFromProfile(profile, customOptions);
 }
 
 /**
@@ -193,7 +136,7 @@ function parsePopmartHtml(html, targetUrl, setId, regionCfg = REGION_CONFIG.US) 
   if (nextDataScript) {
     try {
       nextData = JSON.parse(nextDataScript);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   // Extract Next.js chunk asset prefix if present (as seen in popmart-bot-api)
@@ -312,82 +255,79 @@ async function scrapePopmartProduct(options = {}) {
     }
   }
 
-  const { session, profile } = createIphone15Session(profileIndex, {
-    headers: {
-      'accept-language': regionCfg.acceptLanguage,
-    },
+  const tlsRes = await executeTlsGetWithFallback(targetUrl, {
+    profileIndex,
+    acceptLanguage: regionCfg.acceptLanguage,
+    timeoutMs: Number(options.timeoutMs || 14000),
+    maxFallbackRotations: Number(options.maxFallbackRotations ?? 2),
   });
-  const startedAt = Date.now();
 
-  try {
-    const response = await session.get(targetUrl, {
-      followRedirects: true,
-    });
+  const latencyMs = tlsRes.latencyMs;
+  const html = tlsRes.bodyText;
+  const status = tlsRes.status;
+  const profile = tlsRes.profile;
 
-    const latencyMs = Date.now() - startedAt;
-    const html = await response.text();
-    const status = response.status;
+  const parsedProduct = parsePopmartHtml(html, targetUrl, setId, regionCfg);
 
-    const parsedProduct = parsePopmartHtml(html, targetUrl, setId, regionCfg);
+  const boxEvaluation = {
+    setId: Number(setId),
+    region: regionCfg.countryCode,
+    checkedAt: new Date().toISOString(),
+    directSetUrl: `${regionCfg.baseUrl}/pop-now/set/${setId}`,
+    sampleReservationUrlFormat: `${regionCfg.baseUrl}/pop-now/box/${setId}?boxNo=BOX_NO`,
+  };
 
-    const boxEvaluation = {
-      setId: Number(setId),
-      region: regionCfg.countryCode,
-      checkedAt: new Date().toISOString(),
-      directSetUrl: `${regionCfg.baseUrl}/pop-now/set/${setId}`,
-      sampleReservationUrlFormat: `${regionCfg.baseUrl}/pop-now/box/${setId}?boxNo=BOX_NO`,
-    };
+  const result = {
+    success: status >= 200 && status < 300,
+    region: regionCfg.countryCode,
+    currency: regionCfg.currency,
+    httpStatus: status,
+    statusText: status === 200 ? '200 OK' : `HTTP ${status}`,
+    bypassedProtection: status === 200,
+    usedProtocol: tlsRes.usedProtocol || 'HTTP/2.0',
+    rotatedTlsProfile: tlsRes.rotated,
+    attemptTrace: tlsRes.attemptTrace,
+    latencyMs,
+    tlsFingerprint: {
+      device: tlsRes.rotated
+        ? `TLS Fallback (${profile.layer})`
+        : 'iPhone 15 (Safari Mobile WebKit)',
+      profileName: profile.name,
+      clientIdentifier: profile.clientIdentifier,
+      userAgent: profile.userAgent,
+    },
+    product: parsedProduct,
+    popNow: boxEvaluation,
+    responseStats: {
+      contentLengthBytes: html.length,
+      cookiesCaptured: tlsRes.cookiesCount || 0,
+      headersReceived: tlsRes.headersCount || 0,
+    },
+    scrapedAt: new Date().toISOString(),
+  };
 
-    const result = {
-      success: status >= 200 && status < 300,
-      region: regionCfg.countryCode,
-      currency: regionCfg.currency,
-      httpStatus: status,
-      statusText: status === 200 ? '200 OK' : `HTTP ${status}`,
-      bypassedProtection: status === 200,
-      usedProtocol: response.usedProtocol || 'HTTP/2.0',
-      latencyMs,
-      tlsFingerprint: {
-        device: 'iPhone 15 (Safari Mobile WebKit)',
-        profileName: profile.name,
-        clientIdentifier: profile.clientIdentifier,
-        userAgent: profile.userAgent,
-      },
-      product: parsedProduct,
-      popNow: boxEvaluation,
-      responseStats: {
-        contentLengthBytes: html.length,
-        cookiesCaptured: Object.keys(response.cookies || {}).length,
-        headersReceived: Object.keys(response.headers || {}).length,
-      },
-      scrapedAt: new Date().toISOString(),
-    };
+  // Cache result in Redis / memory cache for 60s
+  await cacheService.set(cacheKey, result, 60);
 
-    // Cache result in Redis / memory cache for 60s
-    await cacheService.set(cacheKey, result, 60);
-
-    // Persist check status to PostgreSQL ScarcityTarget if matching setId exists
-    if (options.syncDatabase !== false) {
-      try {
-        await prisma.scarcityTarget.updateMany({
-          where: {
-            platform: { startsWith: 'POPMART' },
-            spuExtId: String(setId),
-          },
-          data: {
-            lastHttpStatus: status,
-            lastCheckedAt: new Date(),
-          },
-        });
-      } catch (_) {
-        // Non-fatal if DB sync is skipped during standalone script run
-      }
+  // Persist check status to PostgreSQL ScarcityTarget if matching setId exists
+  if (options.syncDatabase !== false) {
+    try {
+      await prisma.scarcityTarget.updateMany({
+        where: {
+          platform: { startsWith: 'POPMART' },
+          spuExtId: String(setId),
+        },
+        data: {
+          lastHttpStatus: status,
+          lastCheckedAt: new Date(),
+        },
+      });
+    } catch (_) {
+      // Non-fatal if DB sync is skipped during standalone script run
     }
-
-    return result;
-  } finally {
-    await session.close();
   }
+
+  return result;
 }
 
 /**
@@ -428,10 +368,7 @@ async function scrapePopmartUsAndUk(options = {}) {
  * Cleanly shut down native TLS worker pool when process exits
  */
 async function shutdownPopmartTLS() {
-  if (tlsInitialized) {
-    await destroyTLS();
-    tlsInitialized = false;
-  }
+  await shutdownTLS();
 }
 
 module.exports = {

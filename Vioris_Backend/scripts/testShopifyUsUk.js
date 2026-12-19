@@ -11,12 +11,44 @@ async function runShopifyUsUkTest() {
   const server = app.listen(0);
   const port = server.address().port;
   const baseUrl = `http://127.0.0.1:${port}`;
+  let testUserId = null;
 
   try {
+    // Verify unauthenticated request is blocked by JWT guard
+    const unauthRes = await fetch(`${baseUrl}/api/v1/popmart/shopify/scan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ regions: ['US'] }),
+    });
+    if (unauthRes.status !== 401) {
+      throw new Error(`Expected 401 on unauthenticated /shopify/scan, got ${unauthRes.status}`);
+    }
+
+    const regRes = await fetch(`${baseUrl}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: `shopify.tester.${Date.now()}@vioris.io`,
+        password: 'ShopifyTester#2026',
+        fullName: 'Shopify Tester',
+        countryCode: 'US',
+        preferredCurrency: 'USD',
+      }),
+    });
+    const regData = await regRes.json();
+    testUserId = regData.user?.id;
+    const token = regData.accessToken;
+    if (!regRes.ok || !token) {
+      throw new Error(`Test registration failed: ${JSON.stringify(regData)}`);
+    }
+
     console.log('📡 Gửi POST /api/v1/popmart/shopify/scan (PopMart US, PopMart UK & Shopify cncpts.com)...');
     const res = await fetch(`${baseUrl}/api/v1/popmart/shopify/scan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
       body: JSON.stringify({
         regions: ['US', 'UK'],
         setIds: [PopmartSet.EXCITING_MACARON],
@@ -46,8 +78,9 @@ async function runShopifyUsUkTest() {
       );
     }
 
-    console.log('\n🎉 KẾT QUẢ: Bộ cào PopMart US/UK & Shopify Restock Monitor chạy thông suốt!');
+    console.log('\n🎉 KẾT QUẢ: Bộ cào PopMart US/UK & Shopify Restock Monitor chạy thông suốt & bảo vệ JWT 100%!');
   } finally {
+    if (testUserId) await prisma.user.delete({ where: { id: testUserId } }).catch(() => {});
     server.close();
     await shutdownPopmartTLS();
     await prisma.$disconnect();
@@ -58,4 +91,3 @@ runShopifyUsUkTest().catch((err) => {
   console.error('❌ Shopify US/UK Test Failed:', err);
   process.exit(1);
 });
-

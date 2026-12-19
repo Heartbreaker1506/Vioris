@@ -1,0 +1,83 @@
+{
+  "version": "2.0.0-default",
+  "sourceNote": "Default built-in Vioris V2 Watchlist schema. Drop Watchlist_V2_ThucChien.json at repo root or Vioris_Backend/prisma/seed-data/Watchlist_V2_ThucChien.json (or set WATCHLIST_FILE_PATH) to override automatically.",
+  "mainKeywords": [
+    "Labubu Exciting Macaron",
+    "Have a Seat",
+    "Big Into Energy",
+    "Crybaby Sunset",
+    "Skullpanda",
+    "Ticketmaster",
+    "AXS",
+    "Ticketbox",
+    "Melon"
+  ],
+  "antiFakeRules": {
+    "negativeKeywords": [
+      "fake",
+      "rep",
+      "rep 1:1",
+      "1:1",
+      "super fake",
+      "loại 1",
+      "loai 1",
+      "replica",
+      "bootleg",
+      "dupe",
+      "copy",
+      "auth tuồn",
+      "hàng tuồn",
+      "no box",
+      "không hộp",
+      "khong hop",
+      "box only",
+      "vỏ hộp",
+      "vo hop",
+      "hộp rỗng",
+      "sticker only",
+      "móc khóa handmade",
+      "in 3d",
+      "túi đựng",
+      "case bảo vệ",
+      "quần áo búp bê",
+      "doll clothes"
+    ],
+    "minPriceRatio": 0.45,
+    "maxPriceRatio": 12.0
+  },
+  "popmartSets": [40, 195, 171, 220],
+  "popmartRegions": ["US", "UK"],
+  "shopifySites": [],
+  "concertQueries": [
+    "Ticketmaster",
+    "AXS",
+    "Ticketbox",
+    "Melon",
+    "aespa",
+    "Olivia Rodrigo",
+    "Gracie Abrams"
+  ],
+  "resaleQueries": [
+    {
+      "skuId": "PM-675-MAC-SEC",
+      "query": "Pop Mart Labubu Exciting Macaron chinh hang"
+    },
+    {
+      "skuId": "PM-HAS-001",
+      "query": "Pop Mart Labubu Have a Seat chinh hang"
+    },
+    {
+      "skuId": "PM-BIE-195",
+      "query": "Pop Mart Labubu Big Into Energy chinh hang"
+    },
+    {
+      "skuId": "CB-SUNSET-001",
+      "query": "Pop Mart Crybaby Sunset Concert chinh hang"
+    },
+    {
+      "skuId": "SP-WINTER-001",
+      "query": "Pop Mart Skullpanda chinh hang"
+    }
+  ]
+}
+

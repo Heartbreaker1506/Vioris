@@ -18,9 +18,20 @@ const {
   stopAutoMonitorWorker,
   getMonitorStatus,
 } = require('./workers/autoMonitor.worker');
+const { globalApiLimiter } = require('./middleware/rateLimit.middleware');
+const {
+  isProductionEnv,
+  notFoundHandler,
+  globalErrorHandler,
+  sendControllerError,
+} = require('./middleware/error.middleware');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
+
+// Trust Render / Cloudflare reverse proxy for accurate client IP & rate limiting
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
 const defaultCorsOrigins = [
   'https://heartbreaker1506.github.io',
@@ -59,7 +70,10 @@ app.post(
 
 app.use(express.json({ limit: '2mb' }));
 
-// Health check endpoint verifying PostgreSQL (Prisma - 8 tables) + Redis + Auto-Monitor Worker
+// Global anti-spam API rate limiting (skips webhooks, health, and live SSE stream)
+app.use('/api/v1', globalApiLimiter);
+
+// Health check endpoint verifying PostgreSQL (Prisma - 8 tables), Redis, SSE & Auto-Monitor Worker
 app.get('/api/v1/health', async (req, res) => {
   try {
     const [
@@ -86,7 +100,9 @@ app.get('/api/v1/health', async (req, res) => {
       success: true,
       service: 'vioris-backend',
       status: 'OK',
-      corsOrigins: Array.from(allowedOrigins),
+      environment: isProductionEnv() ? 'production' : 'development',
+      sseSupported: true,
+      ...(isProductionEnv() ? {} : { corsOrigins: Array.from(allowedOrigins) }),
       autoMonitor: getMonitorStatus(),
       database: {
         provider: 'PostgreSQL (Prisma)',
@@ -109,11 +125,7 @@ app.get('/api/v1/health', async (req, res) => {
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      status: 'ERROR',
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Service unavailable');
   }
 });
 
@@ -127,6 +139,10 @@ app.use('/api/v1/trades', tradeRoutes);
 app.use('/api/v1/wallet', walletRoutes);
 app.use('/api/v1/monitor', monitorRoutes);
 
+// 404 & Global Error Handler (hides stack traces & raw internals in production)
+app.use('/api/v1', notFoundHandler);
+app.use(globalErrorHandler);
+
 if (require.main === module) {
   const server = app.listen(PORT, () => {
     console.log(`🚀 Vioris Backend listening on http://localhost:${PORT}`);
@@ -135,7 +151,7 @@ if (require.main === module) {
     console.log(`   - JWT Auth       : POST http://localhost:${PORT}/api/v1/auth/register | /login`);
     console.log(`   - Stripe Checkout: POST http://localhost:${PORT}/api/v1/wallet/global/create-checkout`);
     console.log(`   - Stripe Webhook : POST http://localhost:${PORT}/api/v1/wallet/global/webhook`);
-    console.log(`   - Auto-Monitor   : GET  http://localhost:${PORT}/api/v1/monitor/status`);
+    console.log(`   - Auto-Monitor   : GET  http://localhost:${PORT}/api/v1/monitor/status | /stream`);
   });
 
   if (process.env.ENABLE_AUTO_MONITOR !== 'false') {

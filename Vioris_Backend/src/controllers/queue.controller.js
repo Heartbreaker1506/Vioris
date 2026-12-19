@@ -3,6 +3,7 @@ const {
   joinSmartQueue,
   leaveSmartQueue,
 } = require('../services/queue.service');
+const { sendControllerError } = require('../middleware/error.middleware');
 
 async function listQueuesHandler(req, res) {
   try {
@@ -17,10 +18,7 @@ async function listQueuesHandler(req, res) {
       queues,
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to list SmartQueues');
   }
 }
 
@@ -36,10 +34,7 @@ async function listMyQueuesHandler(req, res) {
       queues,
     });
   } catch (err) {
-    return res.status(500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to list your SmartQueues');
   }
 }
 
@@ -51,10 +46,7 @@ async function joinQueueHandler(req, res) {
     });
     return res.status(201).json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to join SmartQueue');
   }
 }
 
@@ -63,10 +55,7 @@ async function cancelQueueHandler(req, res) {
     const result = await leaveSmartQueue(req.params.id, req.user.id);
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(err.statusCode || 500).json({
-      success: false,
-      error: err.message,
-    });
+    return sendControllerError(res, err, 'Failed to cancel SmartQueue slot');
   }
 }
 

@@ -28,3 +28,18 @@ Repo đã tích hợp sẵn [render.yaml](file:///d:/Vioris/render.yaml), [Docke
    - Name: `VITE_API_URL`
    - Value: `https://<ten-app>.onrender.com` *(không có dấu `/` ở cuối)*
 3. Chạy lại workflow **Deploy Vioris PWA** (`.github/workflows/deploy-pwa.yml`) và gửi URL API online vào nhóm cho Kiệt.
+
+---
+
+## 3. Biến Môi Trường Production, Watchlist V2 & Backup Database Hàng Ngày
+
+- **Khóa bảo mật Production (`render.yaml` / Render Env Vars):**
+  - `NODE_ENV=production` *(bắt buộc: tự ẩn stack trace/lỗi SQL 500 và khóa PayOS webhook nếu thiếu chữ ký)*
+  - `ALLOW_DEMO_AUTH=false` *(chỉ bật `true` tạm thời khi cần test QA demo)*
+  - `CORS_ORIGINS=https://heartbreaker1506.github.io,http://localhost:5173,capacitor://localhost,http://localhost`
+- **Nạp Watchlist thực chiến của Phúc (`Watchlist_V2_ThucChien.json`):**
+  - Đặt file vào root repo hoặc `Vioris_Backend/prisma/seed-data/Watchlist_V2_ThucChien.json` (hoặc đặt `WATCHLIST_FILE_PATH`), sau đó gọi `POST /api/v1/monitor/watchlist/reload`.
+- **Sao lưu Database tự động hàng ngày:**
+  - Chạy thủ công / cron trên server: `cd Vioris_Backend && npm run backup:db` → xuất snapshot nén 8 bảng (đã loại `passwordHash`) + `pg_dump` (nếu có) vào `Vioris_Backend/backups/` và tự xoay vòng giữ 14 bản gần nhất.
+  - Tự động qua GitHub Actions: [.github/workflows/daily-db-backup.yml](file:///d:/Vioris/.github/workflows/daily-db-backup.yml) chạy `02:00 UTC` hàng ngày (cần thêm Secret `SUPABASE_DIRECT_URL` trong **GitHub Settings → Secrets and variables → Actions**).
+  - Trên Supabase Dashboard (`Database → Backups`), bật **Scheduled Daily Backups** để có thêm bản snapshot hạ tầng.
