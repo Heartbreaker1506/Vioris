@@ -246,6 +246,76 @@ function normalizeParticipants(payload) {
   });
 }
 
+const MAX_MEETUP_PARTICIPANT_SPREAD_KM = Number(
+  process.env.FAIRMEET_MAX_SPREAD_KM || 100
+);
+const MAX_SAFE_HUB_RADIUS_KM = Number(
+  process.env.FAIRMEET_MAX_HUB_RADIUS_KM || 60
+);
+
+function inferCountryCodeFromCoords(lat, lng) {
+  if (lat >= 8.0 && lat <= 23.6 && lng >= 102.0 && lng <= 110.5) return 'VN';
+  if (lat >= 49.8 && lat <= 61.0 && lng >= -8.6 && lng <= 2.0) return 'UK';
+  if (lat >= 18.0 && lat <= 72.0 && lng >= -180.0 && lng <= -65.0) return 'US';
+  return null;
+}
+
+/**
+ * Guard Fair-Meet calculations & bookings so cross-city / cross-country participants
+ * (e.g. TP.HCM vs Ha Noi or TP.HCM vs London) fail cleanly with 422 instead of
+ * picking absurd midpoints or generating out-of-region venues.
+ */
+function validateParticipantsMeetupProximity(participants) {
+  let maxPairDistanceKm = 0;
+  const inferredCountries = new Set();
+
+  for (let i = 0; i < participants.length; i += 1) {
+    const inferred = inferCountryCodeFromCoords(
+      participants[i].latitude,
+      participants[i].longitude
+    );
+    if (inferred) inferredCountries.add(inferred);
+
+    for (let j = i + 1; j < participants.length; j += 1) {
+      const dist = haversineDistanceKm(
+        participants[i].latitude,
+        participants[i].longitude,
+        participants[j].latitude,
+        participants[j].longitude
+      );
+      if (dist > maxPairDistanceKm) {
+        maxPairDistanceKm = dist;
+      }
+    }
+  }
+
+  if (inferredCountries.size > 1) {
+    const roundedKm = Math.round(maxPairDistanceKm);
+    const err = new Error(
+      `Các bên đang ở khác quốc gia (${Array.from(inferredCountries).join(' vs ')}, cách nhau ~${roundedKm} km), không thể hẹn gặp mặt trực tiếp Fair-Meet.`
+    );
+    err.statusCode = 422;
+    err.code = 'FAIRMEET_OUT_OF_REGION';
+    throw err;
+  }
+
+  if (maxPairDistanceKm > MAX_MEETUP_PARTICIPANT_SPREAD_KM) {
+    const roundedKm = Math.round(maxPairDistanceKm);
+    const err = new Error(
+      `Hai vị trí đang ở khác thành phố/khu vực (cách nhau ~${roundedKm} km, vượt giới hạn ${MAX_MEETUP_PARTICIPANT_SPREAD_KM} km), không thể tính điểm hẹn Fair-Meet trực tiếp.`
+    );
+    err.statusCode = 422;
+    err.code = 'FAIRMEET_OUT_OF_REGION';
+    throw err;
+  }
+
+  return {
+    maxPairDistanceKm: Number(maxPairDistanceKm.toFixed(2)),
+    inferredCountryCode:
+      inferredCountries.size === 1 ? Array.from(inferredCountries)[0] : null,
+  };
+}
+
 /**
  * Compute geographic centroid (midpoint) of N participants
  */
@@ -267,68 +337,101 @@ function calculateGeographicMidpoint(participants) {
 }
 
 /**
- * Load candidate cafes from PostgreSQL PartnerVenue table (with fallback)
- * and select the top K closest to the geographic midpoint
+ * Load candidate cafes from PostgreSQL PartnerVenue table (with fallback),
+ * strictly enforcing countryCode and max hub radius from every participant.
  */
-async function getCandidateVenues(midpoint, maxCandidates = 8) {
+async function getCandidateVenues(midpoint, participants = [], maxCandidates = 8, proximityInfo = null) {
+  const inferredCountry = proximityInfo?.inferredCountryCode || null;
   let venues = [];
   try {
     venues = await prisma.partnerVenue.findMany({
-      where: { isActive: true },
+      where: {
+        isActive: true,
+        ...(inferredCountry ? { countryCode: inferredCountry } : {}),
+      },
     });
   } catch (_) {
     venues = [];
   }
 
   if (!venues || venues.length === 0) {
-    venues = DEFAULT_PARTNER_VENUES;
+    venues = DEFAULT_PARTNER_VENUES.filter(
+      (v) => !inferredCountry || (v.countryCode || 'VN') === inferredCountry
+    );
   }
 
-  const withDistance = venues
-    .map((v) => ({
-      ...v,
-      distanceFromMidpointKm: Number(
-        haversineDistanceKm(
-          midpoint.latitude,
-          midpoint.longitude,
-          v.latitude,
-          v.longitude
-        ).toFixed(3)
-      ),
-    }))
+  const scored = venues
+    .map((v) => {
+      const distMid = haversineDistanceKm(
+        midpoint.latitude,
+        midpoint.longitude,
+        v.latitude,
+        v.longitude
+      );
+      const maxParticipantDistKm =
+        participants.length > 0
+          ? Math.max(
+              ...participants.map((p) =>
+                haversineDistanceKm(p.latitude, p.longitude, v.latitude, v.longitude)
+              )
+            )
+          : distMid;
+      return {
+        ...v,
+        distanceFromMidpointKm: Number(distMid.toFixed(3)),
+        maxParticipantDistKm: Number(maxParticipantDistKm.toFixed(3)),
+      };
+    })
+    .filter((v) => v.maxParticipantDistKm <= MAX_SAFE_HUB_RADIUS_KM)
     .sort((a, b) => a.distanceFromMidpointKm - b.distanceFromMidpointKm);
 
-  // If the user sent coordinates in a completely different region (> 50km from all seeded cafes),
-  // synthesize candidate partner cafes around their midpoint so OSRM routing still works accurately.
-  if (withDistance[0].distanceFromMidpointKm > 50) {
-    const offsets = [
-      { name: 'The Coffee House - Midpoint Central', dLat: 0.0012, dLng: -0.0015, rating: 4.8 },
-      { name: 'Highlands Coffee - Central Plaza', dLat: -0.0021, dLng: 0.0018, rating: 4.7 },
-      { name: 'Starbucks Reserve - FairMeet Hub', dLat: 0.0025, dLng: 0.0022, rating: 4.9 },
-      { name: 'Cộng Cà Phê - Giao Điểm', dLat: -0.0015, dLng: -0.0024, rating: 4.7 },
-    ];
-    return offsets.map((o, idx) => {
-      const lat = Number((midpoint.latitude + o.dLat).toFixed(6));
-      const lng = Number((midpoint.longitude + o.dLng).toFixed(6));
-      return {
-        id: `dynamic-venue-${idx + 1}`,
-        name: o.name,
-        brand: o.name.split(' - ')[0],
-        category: 'CAFE',
-        address: `Khu vực trung tâm (${lat}, ${lng})`,
-        city: 'Local Area',
-        latitude: lat,
-        longitude: lng,
-        rating: o.rating,
-        isPartner: true,
-        distanceFromMidpointKm: Number(
-          haversineDistanceKm(midpoint.latitude, midpoint.longitude, lat, lng).toFixed(3)
-        ),
-      };
-    });
+  if (scored.length > 0) {
+    // Prefer venues in the same city as the nearest valid Safe Hub when dense DB hubs exist
+    const anchorCity = scored[0].city;
+    const sameCityVenues = anchorCity
+      ? scored.filter((v) => String(v.city || '').toLowerCase() === String(anchorCity).toLowerCase())
+      : scored;
+    const finalPool = sameCityVenues.length >= 2 ? sameCityVenues : scored;
+    return finalPool.slice(0, maxCandidates);
   }
 
-  return withDistance.slice(0, maxCandidates);
+  // Only synthesize local center cafes if participants actually live near each other in an unseeded city
+  const maxSpread = proximityInfo?.maxPairDistanceKm ?? 0;
+  if (maxSpread > 45) {
+    const err = new Error(
+      `Không tìm thấy Safe Exchange Hub nào trong bán kính ${MAX_SAFE_HUB_RADIUS_KM} km cho cả các bên tham gia.`
+    );
+    err.statusCode = 422;
+    err.code = 'FAIRMEET_NO_SAFE_HUB_IN_RADIUS';
+    throw err;
+  }
+
+  const offsets = [
+    { name: 'The Coffee House - Midpoint Central', dLat: 0.0012, dLng: -0.0015, rating: 4.8 },
+    { name: 'Highlands Coffee - Central Plaza', dLat: -0.0021, dLng: 0.0018, rating: 4.7 },
+    { name: 'Starbucks Reserve - FairMeet Hub', dLat: 0.0025, dLng: 0.0022, rating: 4.9 },
+    { name: 'Cộng Cà Phê - Giao Điểm', dLat: -0.0015, dLng: -0.0024, rating: 4.7 },
+  ];
+  return offsets.map((o, idx) => {
+    const lat = Number((midpoint.latitude + o.dLat).toFixed(6));
+    const lng = Number((midpoint.longitude + o.dLng).toFixed(6));
+    return {
+      id: `dynamic-venue-${idx + 1}`,
+      name: o.name,
+      brand: o.name.split(' - ')[0],
+      category: 'CAFE',
+      address: `Khu vực trung tâm (${lat}, ${lng})`,
+      city: 'Local Area',
+      countryCode: inferredCountry || 'VN',
+      latitude: lat,
+      longitude: lng,
+      rating: o.rating,
+      isPartner: true,
+      distanceFromMidpointKm: Number(
+        haversineDistanceKm(midpoint.latitude, midpoint.longitude, lat, lng).toFixed(3)
+      ),
+    };
+  });
 }
 
 /**
@@ -707,10 +810,11 @@ function buildPrivacySafeRoutesAndGeoJSON(routes, destination) {
 async function calculateFairMeetPoint(payload) {
   const startedAt = Date.now();
   const participants = normalizeParticipants(payload);
+  const proximityInfo = validateParticipantsMeetupProximity(participants);
   const midpoint = calculateGeographicMidpoint(participants);
 
   // Check Redis/memory cache for identical participant coordinates
-  const cacheKey = `fairmeet:calc:v2:${participants
+  const cacheKey = `fairmeet:calc:v3:${participants
     .map((p) => `${p.latitude},${p.longitude}`)
     .join('|')}`;
   const cached = await cacheService.get(cacheKey);
@@ -718,7 +822,12 @@ async function calculateFairMeetPoint(payload) {
     return { ...cached, fromCache: true };
   }
 
-  const candidateVenues = await getCandidateVenues(midpoint, 8);
+  const candidateVenues = await getCandidateVenues(
+    midpoint,
+    participants,
+    8,
+    proximityInfo
+  );
   const travelMatrix = await fetchOsrmTravelMatrix(participants, candidateVenues);
   const rankedVenues = rankVenuesByFairness(
     participants,
@@ -889,44 +998,92 @@ async function bookMeetupWithEscrow(payload = {}) {
     },
   ];
 
+  const proximityInfo = validateParticipantsMeetupProximity(internalParticipants);
+
   // Calculate OSRM Fair-Meet midpoint cafe & estimated distances/times (privacy-safe response)
   const fairMeet = await calculateFairMeetPoint({
     skipCache: true,
     participants: internalParticipants,
   });
 
-  // Resolve persisted PartnerVenue in PostgreSQL (allow explicit venueId override if valid)
+  // Resolve persisted PartnerVenue in PostgreSQL; validate any explicit venueId is within region & radius!
   let selectedVenue = null;
+  let venueOverrideApplied = false;
+
   if (venueId) {
-    selectedVenue = await prisma.partnerVenue.findUnique({ where: { id: venueId } });
-    if (!selectedVenue) {
-      const err = new Error('Requested PartnerVenue not found');
-      err.statusCode = 404;
-      throw err;
-    }
-  } else {
-    selectedVenue = await prisma.partnerVenue.findUnique({
-      where: { id: fairMeet.bestCafe.id },
-    });
-    if (!selectedVenue) {
-      selectedVenue = await prisma.partnerVenue.findFirst({
-        where: { isActive: true },
-        orderBy: { rating: 'desc' },
-      });
+    const requestedVenue = await prisma.partnerVenue.findUnique({ where: { id: venueId } });
+    if (requestedVenue && requestedVenue.isActive) {
+      const distBuyerKm = haversineDistanceKm(
+        buyerPoint.latitude,
+        buyerPoint.longitude,
+        requestedVenue.latitude,
+        requestedVenue.longitude
+      );
+      const distSellerKm = haversineDistanceKm(
+        sellerPoint.latitude,
+        sellerPoint.longitude,
+        requestedVenue.latitude,
+        requestedVenue.longitude
+      );
+      const countryOk =
+        !proximityInfo.inferredCountryCode ||
+        requestedVenue.countryCode === proximityInfo.inferredCountryCode;
+      if (
+        countryOk &&
+        Math.max(distBuyerKm, distSellerKm) <= MAX_SAFE_HUB_RADIUS_KM
+      ) {
+        selectedVenue = requestedVenue;
+      } else {
+        venueOverrideApplied = true;
+      }
     }
   }
 
   if (!selectedVenue) {
-    const err = new Error('No active PartnerVenue available in database');
-    err.statusCode = 404;
+    selectedVenue = await prisma.partnerVenue.findUnique({
+      where: { id: fairMeet.bestCafe.id },
+    });
+  }
+
+  if (!selectedVenue) {
+    // Pick the nearest active PartnerVenue in the same country & radius instead of arbitrary global top-rated cafe
+    const midpoint = calculateGeographicMidpoint(internalParticipants);
+    const localVenues = await prisma.partnerVenue.findMany({
+      where: {
+        isActive: true,
+        ...(proximityInfo.inferredCountryCode
+          ? { countryCode: proximityInfo.inferredCountryCode }
+          : {}),
+      },
+    });
+    const validLocal = localVenues
+      .map((v) => ({
+        venue: v,
+        distMid: haversineDistanceKm(midpoint.latitude, midpoint.longitude, v.latitude, v.longitude),
+        maxDist: Math.max(
+          haversineDistanceKm(buyerPoint.latitude, buyerPoint.longitude, v.latitude, v.longitude),
+          haversineDistanceKm(sellerPoint.latitude, sellerPoint.longitude, v.latitude, v.longitude)
+        ),
+      }))
+      .filter((x) => x.maxDist <= MAX_SAFE_HUB_RADIUS_KM)
+      .sort((a, b) => a.distMid - b.distMid);
+    selectedVenue = validLocal[0]?.venue || null;
+  }
+
+  if (!selectedVenue) {
+    const err = new Error(
+      `Không tìm thấy điểm hẹn Partner Cafe nào trong khu vực ${proximityInfo.inferredCountryCode || ''} (bán kính ${MAX_SAFE_HUB_RADIUS_KM} km).`
+    );
+    err.statusCode = 422;
+    err.code = 'FAIRMEET_NO_SAFE_HUB_IN_RADIUS';
     throw err;
   }
 
-  // If user requested a specific venueId different from OSRM top-1, re-compute travel estimates to that Safe Hub
+  // Re-compute OSRM routes only when the final selectedVenue matches an explicit valid requested venueId
   let finalRoutes = fairMeet.routes;
   let finalGeoJSON = fairMeet.geoJSON;
   let finalBestCafe = fairMeet.bestCafe;
-  if (venueId && selectedVenue.id !== fairMeet.bestCafe.id) {
+  if (selectedVenue.id !== fairMeet.bestCafe.id) {
     const customMatrix = await fetchOsrmTravelMatrix(
       internalParticipants,
       [{ ...selectedVenue, distanceFromMidpointKm: 0 }]
@@ -1126,33 +1283,38 @@ async function confirmMeetupBooking(bookingId, requesterId = null) {
   const refundAmount = booking.depositCreditsEach;
 
   return prisma.$transaction(async (tx) => {
-    const updatedBooking = await tx.meetupBooking.update({
-      where: { id: bookingId },
-      data: {
-        escrowStatus: 'COMPLETED_RELEASED',
-        buyerDepositLocked: false,
-        sellerDepositLocked: false,
-        confirmedAt: new Date(),
-      },
-    });
-
-    const [updatedBuyer, updatedSeller] = await Promise.all([
+    const dbUpdates = [
+      tx.meetupBooking.update({
+        where: { id: bookingId },
+        data: {
+          escrowStatus: 'COMPLETED_RELEASED',
+          buyerDepositLocked: false,
+          sellerDepositLocked: false,
+          confirmedAt: new Date(),
+        },
+      }),
       tx.user.update({
         where: { id: booking.buyerId },
         data: { credits: { increment: refundAmount } },
+        select: { id: true, credits: true },
       }),
       tx.user.update({
         where: { id: booking.sellerId },
         data: { credits: { increment: refundAmount } },
+        select: { id: true, credits: true },
       }),
-    ]);
+    ];
 
     if (booking.listingId) {
-      await tx.tradeListing.update({
-        where: { id: booking.listingId },
-        data: { status: 'COMPLETED' },
-      });
+      dbUpdates.push(
+        tx.tradeListing.update({
+          where: { id: booking.listingId },
+          data: { status: 'COMPLETED' },
+        })
+      );
     }
+
+    const [updatedBooking, updatedBuyer, updatedSeller] = await Promise.all(dbUpdates);
 
     await tx.creditTransaction.createMany({
       data: [

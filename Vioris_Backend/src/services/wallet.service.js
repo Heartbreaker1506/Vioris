@@ -215,6 +215,159 @@ async function handlePayOSWebhook(payload) {
   };
 }
 
+/**
+ * Confirm VietQR Paid for an authenticated user order (`POST /api/v1/wallet/payos/confirm`):
+ * - Uses live PayOS `getPaymentLinkInfomation(orderCode)` when configured (`status === 'PAID'`)
+ * - Allows sandbox preview confirmation when `NODE_ENV !== 'production'` or `ALLOW_PAYOS_SANDBOX_CONFIRM=true`
+ * - Enforces ownership & atomic idempotency via `payosOrderCode`
+ */
+async function confirmPayOSTopup({ userId, orderCode }) {
+  if (!userId || !orderCode) {
+    const err = new Error('userId and orderCode are required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const orderKey = String(orderCode).trim();
+  const existingTx = await prisma.creditTransaction.findFirst({
+    where: { payosOrderCode: orderKey },
+  });
+  if (existingTx) {
+    if (existingTx.userId !== userId) {
+      const err = new Error('Forbidden: this PayOS order belongs to another user');
+      err.statusCode = 403;
+      throw err;
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { credits: true },
+    });
+    return {
+      success: true,
+      verified: true,
+      duplicate: true,
+      credited: false,
+      orderCode: orderKey,
+      creditsAdded: 0,
+      newBalance: user?.credits ?? existingTx.balanceAfter,
+      transaction: existingTx,
+    };
+  }
+
+  const orderMeta = await cacheService.get(`payos:order:${orderKey}`);
+  if (orderMeta?.userId && orderMeta.userId !== userId) {
+    const err = new Error('Forbidden: you do not own this PayOS order');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const payOS = getPayOSClient();
+  const allowSandboxConfirm =
+    String(process.env.NODE_ENV || '').toLowerCase() !== 'production' ||
+    process.env.ALLOW_PAYOS_SANDBOX_CONFIRM === 'true';
+
+  let verifiedMode = 'PAYOS_SANDBOX_CONFIRM';
+  let amountVnd = Number(orderMeta?.amountVnd || 0);
+  let creditsToAdd = Number(orderMeta?.credits || 0);
+  let gatewayMeta = { orderCode: orderKey, mode: 'SANDBOX_CONFIRM' };
+
+  if (payOS) {
+    const payosInfo = await payOS.getPaymentLinkInfomation(Number(orderKey));
+    const remoteStatus = String(payosInfo?.status || '').toUpperCase();
+    if (remoteStatus === 'PAID') {
+      verifiedMode = 'PAYOS_LIVE_VERIFIED';
+      amountVnd = Number(payosInfo.amountPaid || payosInfo.amount || amountVnd || 0);
+      creditsToAdd = Number(
+        orderMeta?.credits || Math.max(10, Math.floor(amountVnd / 1000))
+      );
+      gatewayMeta = payosInfo;
+    } else if (!allowSandboxConfirm || !orderMeta) {
+      const err = new Error(
+        `PayOS order #${orderKey} has not been paid yet (status=${remoteStatus || 'UNKNOWN'})`
+      );
+      err.statusCode = 409;
+      throw err;
+    }
+  } else {
+    if (!allowSandboxConfirm) {
+      const err = new Error(
+        'PayOS keys are not configured and sandbox confirm is disabled in production'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!orderMeta) {
+      const err = new Error(`PayOS order #${orderKey} not found`);
+      err.statusCode = 404;
+      throw err;
+    }
+  }
+
+  if (!Number.isFinite(creditsToAdd) || creditsToAdd <= 0) {
+    const err = new Error('Invalid credits amount for PayOS order');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const txResult = await prisma.$transaction(async (tx) => {
+    const dupCheck = await tx.creditTransaction.findFirst({
+      where: { payosOrderCode: orderKey },
+    });
+    if (dupCheck) {
+      const currentUser = await tx.user.findUnique({
+        where: { id: userId },
+        select: { credits: true },
+      });
+      return {
+        duplicate: true,
+        updatedUser: currentUser,
+        creditTx: dupCheck,
+      };
+    }
+
+    const updatedUser = await tx.user.update({
+      where: { id: userId },
+      data: { credits: { increment: creditsToAdd } },
+    });
+
+    const creditTx = await tx.creditTransaction.create({
+      data: {
+        userId,
+        amount: creditsToAdd,
+        balanceAfter: updatedUser.credits,
+        type: 'PAYOS_TOPUP',
+        currency: 'VND',
+        amountFiat: amountVnd,
+        payosOrderCode: orderKey,
+        description: `Xác nhận PayOS VietQR +${creditsToAdd} Credits (Đơn #${orderKey})`,
+        metadata: gatewayMeta,
+      },
+    });
+
+    return { duplicate: false, updatedUser, creditTx };
+  });
+
+  if (orderMeta) {
+    await cacheService.set(
+      `payos:order:${orderKey}`,
+      { ...orderMeta, status: 'PAID' },
+      3600
+    );
+  }
+
+  return {
+    success: true,
+    verified: true,
+    mode: verifiedMode,
+    duplicate: txResult.duplicate,
+    credited: !txResult.duplicate,
+    orderCode: orderKey,
+    creditsAdded: txResult.duplicate ? 0 : creditsToAdd,
+    newBalance: txResult.updatedUser.credits,
+    transaction: txResult.creditTx,
+  };
+}
+
 async function getUserWallet(userId) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -662,6 +815,7 @@ module.exports = {
   getPayOSOrderInfo,
   cancelPayOSOrder,
   handlePayOSWebhook,
+  confirmPayOSTopup,
   getUserWallet,
   createGlobalStripeCheckout,
   handleGlobalStripeWebhook,

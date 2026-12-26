@@ -43,3 +43,10 @@ Repo đã tích hợp sẵn [render.yaml](file:///d:/Vioris/render.yaml), [Docke
   - Chạy thủ công / cron trên server: `cd Vioris_Backend && npm run backup:db` → xuất snapshot nén 8 bảng (đã loại `passwordHash`) + `pg_dump` (nếu có) vào `Vioris_Backend/backups/` và tự xoay vòng giữ 14 bản gần nhất.
   - Tự động qua GitHub Actions: [.github/workflows/daily-db-backup.yml](file:///d:/Vioris/.github/workflows/daily-db-backup.yml) chạy `02:00 UTC` hàng ngày (cần thêm Secret `SUPABASE_DIRECT_URL` trong **GitHub Settings → Secrets and variables → Actions**).
   - Trên Supabase Dashboard (`Database → Backups`), bật **Scheduled Daily Backups** để có thêm bản snapshot hạ tầng.
+
+---
+
+## 4. Giữ ấm Server Render (Tránh ngủ đông 15 phút)
+
+- **Workflow tự động trong repo:** [.github/workflows/keep-render-warm.yml](file:///d:/Vioris/.github/workflows/keep-render-warm.yml) ping `GET ${VITE_API_URL}/api/v1/health` mỗi 10 phút (miễn rate-limit, và dùng được luôn biến `VITE_API_URL` hoặc `RENDER_BACKEND_URL`).
+- **Khuyên dùng thêm (ổn định hơn GitHub cron):** Tạo monitor miễn phí trên **UptimeRobot** hoặc **cron-job.org** ping `https://<ten-app>.onrender.com/api/v1/ping` mỗi **5 phút** (endpoint `/ping` nhẹ hơn `/health` và không truy vấn DB).

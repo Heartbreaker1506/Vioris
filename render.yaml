@@ -46,6 +46,8 @@ services:
         sync: false
       - key: PAYOS_CHECKSUM_KEY
         sync: false
+      - key: ALLOW_PAYOS_SANDBOX_CONFIRM
+        value: "false"
       - key: TICKETMASTER_API_KEY
         sync: false
 

@@ -22,7 +22,8 @@
     "test:shopify": "node scripts/testShopifyUsUk.js",
     "test:auth-concert": "node scripts/testAuthAndConcerts.js",
     "test:prod": "node scripts/testProductionFeatures.js",
-    "test:phase2": "node scripts/testPhase2Features.js"
+    "test:phase2": "node scripts/testPhase2Features.js",
+    "test:bugfixes": "node scripts/testBugfixesRound2.js"
   },
   "dependencies": {
     "@payos/node": "^2.0.6",

@@ -241,8 +241,167 @@ async function leaveSmartQueue(queueId, requesterId = null) {
   });
 }
 
+/**
+ * Pay for a Captured Cart item in Tab 2 (`Pay Captured Cart -20 CR`):
+ * Atomically deducts Credits in PostgreSQL, marks matching SmartQueue as MATCHED,
+ * records CreditTransaction, and enforces idempotency against double charges.
+ */
+async function payCapturedCart({
+  userId,
+  queueId = null,
+  targetId = null,
+  skuCode = null,
+  creditCost = 20,
+}) {
+  if (!userId) {
+    const err = new Error('userId is required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const cost = Math.round(Number(creditCost));
+  if (!Number.isFinite(cost) || cost <= 0 || cost > 5000) {
+    const err = new Error('creditCost must be a positive integer between 1 and 5000');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let resolvedTargetId = targetId ? String(targetId).trim() : null;
+  let targetName = skuCode ? String(skuCode) : 'Captured Cart Item';
+
+  if (!resolvedTargetId && skuCode) {
+    const matchedTarget = await prisma.scarcityTarget.findFirst({
+      where: { skuId: String(skuCode).trim() },
+      select: { id: true, name: true },
+    });
+    if (matchedTarget) {
+      resolvedTargetId = matchedTarget.id;
+      targetName = matchedTarget.name;
+    }
+  } else if (resolvedTargetId) {
+    const matchedTarget = await prisma.scarcityTarget.findUnique({
+      where: { id: resolvedTargetId },
+      select: { id: true, name: true, skuId: true },
+    });
+    if (matchedTarget) {
+      targetName = matchedTarget.name;
+    }
+  }
+
+  return prisma.$transaction(async (tx) => {
+    let queue = null;
+    if (queueId) {
+      queue = await tx.smartQueue.findUnique({
+        where: { id: String(queueId) },
+        include: { target: { select: { id: true, name: true, skuId: true } } },
+      });
+      if (!queue) {
+        const err = new Error('SmartQueue slot not found');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (queue.userId !== userId) {
+        const err = new Error('Forbidden: you do not own this SmartQueue slot');
+        err.statusCode = 403;
+        throw err;
+      }
+      resolvedTargetId = queue.targetId;
+      targetName = queue.target?.name || targetName;
+    } else if (resolvedTargetId) {
+      queue = await tx.smartQueue.findUnique({
+        where: {
+          uniq_user_target_queue: {
+            userId,
+            targetId: resolvedTargetId,
+          },
+        },
+        include: { target: { select: { id: true, name: true, skuId: true } } },
+      });
+      if (queue?.target?.name) {
+        targetName = queue.target.name;
+      }
+    }
+
+    const idempotencyRef = queue
+      ? `cart_pay_${queue.id}`
+      : resolvedTargetId
+      ? `cart_pay_${userId}_${resolvedTargetId}`
+      : null;
+
+    if (idempotencyRef) {
+      const existingTx = await tx.creditTransaction.findFirst({
+        where: {
+          userId,
+          type: 'CART_CAPTURE_PAYMENT',
+          referenceId: idempotencyRef,
+        },
+      });
+      if (existingTx || queue?.status === 'MATCHED') {
+        const currentUser = await tx.user.findUnique({
+          where: { id: userId },
+          select: { credits: true },
+        });
+        return {
+          success: true,
+          alreadyPaid: true,
+          deductedCredits: 0,
+          newBalance: currentUser?.credits ?? existingTx?.balanceAfter ?? 0,
+          queue,
+          transaction: existingTx || null,
+        };
+      }
+    }
+
+    const debit = await tx.user.updateMany({
+      where: { id: userId, credits: { gte: cost } },
+      data: { credits: { decrement: cost } },
+    });
+    if (debit.count === 0) {
+      const err = new Error(`Insufficient credits. Requires ${cost} Credits to complete cart checkout.`);
+      err.statusCode = 402;
+      throw err;
+    }
+
+    const updatedUser = await tx.user.findUnique({
+      where: { id: userId },
+      select: { id: true, credits: true },
+    });
+
+    let updatedQueue = queue;
+    if (queue && ['WAITING', 'PROCESSING', 'NOTIFIED'].includes(queue.status)) {
+      updatedQueue = await tx.smartQueue.update({
+        where: { id: queue.id },
+        data: { status: 'MATCHED', position: null },
+        include: { target: { select: { id: true, name: true, skuId: true } } },
+      });
+    }
+
+    const creditTx = await tx.creditTransaction.create({
+      data: {
+        userId,
+        amount: -cost,
+        balanceAfter: updatedUser.credits,
+        type: 'CART_CAPTURE_PAYMENT',
+        currency: 'USD',
+        referenceId: idempotencyRef,
+        description: `Thanh toán Captured Cart (-${cost} Credits) cho ${targetName}`,
+      },
+    });
+
+    return {
+      success: true,
+      alreadyPaid: false,
+      deductedCredits: cost,
+      newBalance: updatedUser.credits,
+      queue: updatedQueue,
+      transaction: creditTx,
+    };
+  });
+}
+
 module.exports = {
   listSmartQueues,
   joinSmartQueue,
   leaveSmartQueue,
+  payCapturedCart,
 };

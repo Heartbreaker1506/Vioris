@@ -35,10 +35,14 @@ function sendControllerError(res, err, fallbackMessage = 'Internal server error'
   if (statusCode >= 500) {
     console.error(`[Error ${statusCode}]`, err?.message || err);
   }
-  return res.status(statusCode).json({
+  const payload = {
     success: false,
     error: formatSafeErrorMessage(err, statusCode, fallbackMessage),
-  });
+  };
+  if (statusCode < 500 && err?.code && typeof err.code === 'string') {
+    payload.code = err.code;
+  }
+  return res.status(statusCode).json(payload);
 }
 
 function notFoundHandler(req, res) {

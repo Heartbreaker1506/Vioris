@@ -3,6 +3,7 @@ const {
   getPayOSOrderInfo,
   cancelPayOSOrder,
   handlePayOSWebhook,
+  confirmPayOSTopup,
   getUserWallet,
   createGlobalStripeCheckout,
   handleGlobalStripeWebhook,
@@ -75,6 +76,19 @@ async function confirmPayOSWebhookHandler(req, res) {
     return res.status(200).json({ error: 0, message: 'ok', data: null });
   } catch (err) {
     return sendGatewayError(res, err, 'Failed to confirm PayOS webhook');
+  }
+}
+
+async function confirmPayOSOrderHandler(req, res) {
+  try {
+    const orderCode = req.body?.orderCode || req.params?.orderId;
+    const result = await confirmPayOSTopup({
+      userId: req.user.id,
+      orderCode,
+    });
+    return res.status(200).json({ error: 0, message: 'Confirmed', ...result });
+  } catch (err) {
+    return sendGatewayError(res, err, 'Failed to confirm PayOS order');
   }
 }
 
@@ -175,6 +189,7 @@ module.exports = {
   getPayOSOrderHandler,
   cancelPayOSOrderHandler,
   confirmPayOSWebhookHandler,
+  confirmPayOSOrderHandler,
   payosWebhookHandler,
   getMyWalletHandler,
   getWalletHandler,

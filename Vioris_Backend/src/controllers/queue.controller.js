@@ -2,6 +2,7 @@ const {
   listSmartQueues,
   joinSmartQueue,
   leaveSmartQueue,
+  payCapturedCart,
 } = require('../services/queue.service');
 const { sendControllerError } = require('../middleware/error.middleware');
 
@@ -59,9 +60,22 @@ async function cancelQueueHandler(req, res) {
   }
 }
 
+async function payCapturedCartHandler(req, res) {
+  try {
+    const result = await payCapturedCart({
+      ...(req.body || {}),
+      userId: req.user.id,
+    });
+    return res.status(200).json(result);
+  } catch (err) {
+    return sendControllerError(res, err, 'Failed to complete captured cart payment');
+  }
+}
+
 module.exports = {
   listQueuesHandler,
   listMyQueuesHandler,
   joinQueueHandler,
   cancelQueueHandler,
+  payCapturedCartHandler,
 };

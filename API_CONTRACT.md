@@ -12,6 +12,10 @@ Tài liệu giao tiếp API giữa **Vioris Frontend (`http://localhost:5173`)**
 
 ## 1. System & Health Check
 
+### `GET /api/v1/ping`
+Endpoint đánh thức server Render siêu nhẹ (không query Database, miễn rate-limit), dùng cho keep-warm ping hoặc retry lúc cold-start.
+- **Response `200 OK`:** `{ "ok": true, "success": true, "service": "vioris-backend", "uptimeSec": 120, "timestamp": "..." }`
+
 ### `GET /api/v1/health`
 Kiểm tra kết nối PostgreSQL 18 (8 bảng Prisma), Redis/In-Memory Cache và danh sách CORS origins.
 
@@ -94,6 +98,12 @@ Cộng nhanh Credits test vào tài khoản demo.
 ### `POST /api/v1/queues/:id/cancel`
 Hủy slot `WAITING` và hoàn lại toàn bộ `creditsStaked` về ví user.
 
+### `POST /api/v1/queues/captured-cart/pay` *(Requires `Authorization: Bearer <token>`)*
+Thanh toán giỏ hàng săn được ở Tab 2 (`Pay Captured Cart -20 CR`): trừ Credits thật trong PostgreSQL, chuyển slot sang `MATCHED`, ghi `CreditTransaction` (`CART_CAPTURE_PAYMENT`), chống trừ trùng idempotent.
+- **Body:** `{ "queueId": "<optionalUuid>", "targetId": "<optionalTargetUuid>", "skuCode": "<optionalSku>", "creditCost": 20 }`
+- **Response `200 OK`:** `{ "success": true, "alreadyPaid": false, "deductedCredits": 20, "newBalance": 80, "queue": { ... }, "transaction": { ... } }`
+- **Error `402`:** Không đủ Credits (`Insufficient credits`).
+
 ---
 
 ## 4. C2C Marketplace (`TradeListing`)
@@ -139,7 +149,9 @@ Danh sách 70 Safe Exchange Hubs & Quán Cafe đối tác (`50 VN` + `13 US` + `
 
 ### `POST /api/v1/fair-meet/calculate`
 Tính quán cafe trung tâm công bằng nhất qua OSRM Table API & trả **tọa độ Safe Hub công cộng + khoảng cách/thời gian ước lượng** cho 2–6 người.
-> **Bảo mật tọa độ (Privacy):** Response tuyệt đối **không** trả về tọa độ riêng (`origin`, `participants` lat/lng, `geographicMidpoint`, `tableApiUrl`, hay `LineString` xuất phát từ nhà riêng).
+> **Bảo mật tọa độ & Khu vực (Privacy + Geo-Guard):**
+> - Response tuyệt đối **không** trả về tọa độ riêng (`origin`, `participants` lat/lng, `geographicMidpoint`, `tableApiUrl`, hay `LineString` xuất phát từ nhà riêng).
+> - Backend tự kiểm tra khoảng cách tối đa giữa các người tham gia (`<= 100 km`) và khớp quốc gia/bán kính quán (`<= 60 km`). Nếu khác thành phố/quốc gia (vd TP.HCM ↔ Hà Nội hoặc TP.HCM ↔ London), API trả HTTP **`422`** (`code: "FAIRMEET_OUT_OF_REGION"`), không chọn bừa quán khác tỉnh/quốc gia.
 - **Body:**
 ```json
 {
@@ -197,6 +209,12 @@ Tạo link thanh toán & mã VietQR qua `@payos/node`.
 
 ### `GET /api/v1/wallet/payos/:orderId` & `PUT /api/v1/wallet/payos/:orderId`
 Tra cứu trạng thái hoặc hủy đơn PayOS.
+
+### `POST /api/v1/wallet/payos/confirm` *(Requires `Authorization: Bearer <token>`)*
+Xác nhận đơn PayOS VietQR (`Confirm VietQR Paid`):
+- Nếu đã điền `PAYOS_CLIENT_ID` / `PAYOS_API_KEY` / `PAYOS_CHECKSUM_KEY`: gọi `payOS.getPaymentLinkInfomation(orderCode)` kiểm tra trạng thái thực (`PAID` mới cộng Credits, chống cộng trùng theo `payosOrderCode`).
+- Khi chạy Sandbox Test (`PAYOS_SANDBOX_PREVIEW` hoặc bật `ALLOW_PAYOS_SANDBOX_CONFIRM=true`): cho phép chủ đơn xác nhận đơn test `orderCode` để cộng Credits test vào PostgreSQL (chặn `403` nếu xác nhận đơn người khác).
+- **Body:** `{ "orderCode": "12345678" }`
 
 ### `POST /api/v1/wallet/payos/webhook`
 Webhook PayOS xác thực chữ ký và tự động cộng Credits vào ví user.

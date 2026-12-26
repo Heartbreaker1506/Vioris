@@ -19,6 +19,7 @@ const globalApiLimiter = rateLimit({
   skip: (req) => {
     const p = req.path || '';
     return (
+      p === '/ping' ||
       p === '/health' ||
       p === '/wallet/global/webhook' ||
       p === '/wallet/payos/webhook' ||

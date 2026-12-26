@@ -73,6 +73,17 @@ app.use(express.json({ limit: '2mb' }));
 // Global anti-spam API rate limiting (skips webhooks, health, and live SSE stream)
 app.use('/api/v1', globalApiLimiter);
 
+// Lightweight keep-warm ping endpoint (zero DB overhead, excluded from rate limiter)
+app.get('/api/v1/ping', (req, res) => {
+  return res.status(200).json({
+    ok: true,
+    success: true,
+    service: 'vioris-backend',
+    uptimeSec: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Health check endpoint verifying PostgreSQL (Prisma - 8 tables), Redis, SSE & Auto-Monitor Worker
 app.get('/api/v1/health', async (req, res) => {
   try {
