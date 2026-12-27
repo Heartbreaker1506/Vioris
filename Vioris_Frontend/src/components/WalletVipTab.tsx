@@ -22,16 +22,19 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  confirmPayOSOrderApi,
   createGlobalStripeCheckoutApi,
   createPayOSTopupOrder,
   getConfiguredApiBase,
   setConfiguredApiBase,
+  triggerTestRestockAlertApi,
 } from '../services/viorisApi';
 import type {
   DemoPreset,
   EscrowTransactionEntry,
   PayOSOrderResult,
   RegionCode,
+  ServerWakeState,
   WalletProfile,
 } from '../types/vioris';
 import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
@@ -41,8 +44,16 @@ interface WalletVipTabProps {
   wallet: WalletProfile;
   transactions: EscrowTransactionEntry[];
   activeDemoPreset?: DemoPreset;
+  serverWakeState?: ServerWakeState;
   onDemoLogin: (preset: DemoPreset) => Promise<WalletProfile | null>;
   onRefreshWallet: () => Promise<WalletProfile | null>;
+  onPayOSConfirmed?: (payload: {
+    creditsAdded: number;
+    newBalance?: number;
+    orderCode: string | number;
+    duplicate?: boolean;
+    mode?: string;
+  }) => void;
   onLogout: () => void;
   onActivateVip: () => boolean;
   onTrigger2AmAlarm: () => void;
@@ -134,8 +145,10 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   wallet,
   transactions,
   activeDemoPreset = 'BUYER_VN',
+  serverWakeState = 'offline',
   onDemoLogin,
   onRefreshWallet,
+  onPayOSConfirmed,
   onLogout,
   onActivateVip,
   onTrigger2AmAlarm,
@@ -146,6 +159,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   );
   const [selectedPackIdx, setSelectedPackIdx] = useState<number>(1);
   const [isCreatingQr, setIsCreatingQr] = useState<boolean>(false);
+  const [isConfirmingPayos, setIsConfirmingPayos] = useState<boolean>(false);
   const [isCreatingStripe, setIsCreatingStripe] = useState<boolean>(false);
   const [isRefreshingWallet, setIsRefreshingWallet] = useState<boolean>(false);
   const [isSwitchingDemo, setIsSwitchingDemo] = useState<boolean>(false);
@@ -228,25 +242,57 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   };
 
   const handleConfirmPayOS = async () => {
-    if (!payosOrder) return;
+    if (!payosOrder || isConfirmingPayos) return;
+    setIsConfirmingPayos(true);
     await triggerCheckoutImpact();
-    if (payosOrder.mode === 'PAYOS_LIVE' && payosOrder.payment.checkoutUrl) {
-      window.open(payosOrder.payment.checkoutUrl, '_blank', 'noopener,noreferrer');
-      await onRefreshWallet();
-      showToast(
-        isVi
-          ? `Đang chờ xác nhận webhook PayOS #${payosOrder.payment.orderCode}. Bấm Làm mới sau khi chuyển khoản.`
-          : `Awaiting PayOS webhook #${payosOrder.payment.orderCode}. Click Sync after transfer.`
-      );
-      return;
-    }
+    try {
+      const confirmRes = await confirmPayOSOrderApi({
+        userId: wallet.userId,
+        orderCode: payosOrder.payment.orderCode,
+        fallbackCredits: payosOrder.creditsToAdd,
+      });
 
-    await onRefreshWallet();
-    showToast(
-      isVi
-        ? `PayOS Preview (#${payosOrder.payment.orderCode}): Chưa gắn key PayOS Live trên Backend — hiển thị VietQR mẫu.`
-        : `PayOS Preview (#${payosOrder.payment.orderCode}): PayOS Live keys not configured yet; showing sample VietQR.`
-    );
+      if (!confirmRes.ok) {
+        if (payosOrder.mode === 'PAYOS_LIVE' && payosOrder.payment.checkoutUrl) {
+          showError(
+            `${confirmRes.error || 'Chưa thấy thanh toán'} — hãy mở cổng PayOS để thanh toán hoặc thử lại.`
+          );
+        } else {
+          showError(confirmRes.error || 'Không thể xác nhận thanh toán PayOS lúc này.');
+        }
+        return;
+      }
+
+      const added = confirmRes.creditsAdded ?? payosOrder.creditsToAdd;
+      onPayOSConfirmed?.({
+        creditsAdded: added,
+        newBalance: confirmRes.newBalance,
+        orderCode: payosOrder.payment.orderCode,
+        duplicate: confirmRes.duplicate,
+        mode: confirmRes.mode,
+      });
+
+      if (confirmRes.fromBackend && confirmRes.newBalance === undefined) {
+        await onRefreshWallet();
+      }
+
+      if (confirmRes.duplicate) {
+        showToast(
+          isVi
+            ? `Đơn #${payosOrder.payment.orderCode} đã được cộng Credits trước đó.`
+            : `Order #${payosOrder.payment.orderCode} was already credited.`
+        );
+      } else {
+        showToast(
+          isVi
+            ? `Đã xác nhận PayOS #${payosOrder.payment.orderCode}: +${added} CR vào Ví!`
+            : `PayOS #${payosOrder.payment.orderCode} confirmed: +${added} CR credited!`
+        );
+      }
+      setPayosOrder(null);
+    } finally {
+      setIsConfirmingPayos(false);
+    }
   };
 
   const handleStripeCheckout = async () => {
@@ -327,7 +373,9 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                 <span>
                   {wallet.source === 'VIORIS_BACKEND'
                     ? t('wallet.syncBackend')
-                    : t('wallet.syncSnapshot')}
+                    : serverWakeState === 'waking'
+                      ? t('wallet.syncWaking')
+                      : t('wallet.syncSnapshot')}
                 </span>
               </span>
             </div>
@@ -614,12 +662,15 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={isConfirmingPayos}
                     onClick={() => void handleConfirmPayOS()}
-                    className="btn flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[#10B981] px-3 font-display text-[12px] font-bold text-[#09090B]"
+                    className="btn flex h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[#10B981] px-3 font-display text-[12px] font-bold text-[#09090B] disabled:opacity-60"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     <span>
-                      {t('wallet.confirmDemoPayos', { cr: payosOrder.creditsToAdd })}
+                      {isConfirmingPayos
+                        ? t('wallet.confirmingPayos')
+                        : t('wallet.confirmDemoPayos', { cr: payosOrder.creditsToAdd })}
                     </span>
                   </button>
                   {payosOrder.mode === 'PAYOS_LIVE' && payosOrder.payment.checkoutUrl && (
@@ -729,6 +780,9 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
             type="button"
             onClick={() => {
               void triggerCheckoutImpact();
+              if (wallet.source === 'VIORIS_BACKEND') {
+                void triggerTestRestockAlertApi();
+              }
               onTrigger2AmAlarm();
             }}
             className="btn flex h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-rose-400/70 bg-rose-600 font-display text-[13px] font-bold text-white shadow-[0_0_20px_rgba(225,29,72,0.4)] hover:bg-rose-500"

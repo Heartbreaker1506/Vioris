@@ -518,18 +518,98 @@ export function haversineMeters(
  * Picks the fairest verified Safe Exchange Hub using minimax geometry
  * adapted from fair-meet-osrm-engine (`geo.js`).
  */
+export const MAX_FAIR_MEET_RADIUS_METERS = 60_000;
+export const OUT_OF_REGION_DISTANCE_METERS = 90_000;
+
+export function normalizeCityKey(rawCity?: string): string {
+  if (!rawCity) return '';
+  const cleaned = rawCity
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (
+    cleaned === 'tp hcm' ||
+    cleaned === 'tphcm' ||
+    cleaned === 'hcm' ||
+    cleaned.includes('ho chi minh') ||
+    cleaned.includes('saigon') ||
+    cleaned.includes('sai gon')
+  ) {
+    return 'ho chi minh';
+  }
+  if (cleaned === 'hn' || cleaned.includes('ha noi') || cleaned.includes('hanoi')) {
+    return 'ha noi';
+  }
+  if (cleaned.includes('da nang') || cleaned.includes('danang')) {
+    return 'da nang';
+  }
+  if (
+    cleaned === 'nyc' ||
+    cleaned.includes('new york') ||
+    cleaned.includes('manhattan') ||
+    cleaned.includes('brooklyn')
+  ) {
+    return 'new york';
+  }
+  if (cleaned === 'la' || cleaned.includes('los angeles')) {
+    return 'los angeles';
+  }
+  if (cleaned.includes('london')) {
+    return 'london';
+  }
+  if (cleaned.includes('seoul')) {
+    return 'seoul';
+  }
+  if (cleaned.includes('singapore')) {
+    return 'singapore';
+  }
+  return cleaned;
+}
+
 export function selectFairestHubForParticipants(
   participants: Array<{ latitude: number; longitude: number }>,
   regionOrCityFilter = 'TP.HCM',
   availableHubs: SafeExchangeHub[] = VERIFIED_SAFE_HUBS
 ): SafeExchangeHub {
-  const normFilter = regionOrCityFilter.toLowerCase();
-  const cityPool = availableHubs.filter(
-    (h) =>
-      h.city.toLowerCase().includes(normFilter) ||
-      h.countryCode.toLowerCase() === normFilter
-  );
-  const candidates = cityPool.length > 0 ? cityPool : availableHubs;
+  const normFilterKey = normalizeCityKey(regionOrCityFilter);
+  const rawLower = regionOrCityFilter.trim().toLowerCase();
+  const anchorParticipant = participants[0];
+
+  const cityMatches = availableHubs.filter((h) => {
+    const hubCityKey = normalizeCityKey(h.city);
+    return (
+      (normFilterKey.length > 0 && hubCityKey === normFilterKey) ||
+      h.city.toLowerCase() === rawLower ||
+      h.countryCode.toLowerCase() === rawLower
+    );
+  });
+
+  const localCityPool = anchorParticipant
+    ? cityMatches.filter(
+        (h) => haversineMeters(anchorParticipant, h) <= MAX_FAIR_MEET_RADIUS_METERS
+      )
+    : cityMatches;
+
+  const proximityPool = anchorParticipant
+    ? availableHubs.filter(
+        (h) => haversineMeters(anchorParticipant, h) <= MAX_FAIR_MEET_RADIUS_METERS
+      )
+    : [];
+
+  const candidates =
+    localCityPool.length > 0
+      ? localCityPool
+      : proximityPool.length > 0
+        ? proximityPool
+        : cityMatches.length > 0
+          ? cityMatches
+          : availableHubs;
 
   let best = candidates[0];
   let bestScore = Infinity;
@@ -579,41 +659,46 @@ export function buildTwoPersonMeetupContext(
   };
   hub: SafeExchangeHub;
 } {
-  const cityLower = listing.city.toLowerCase();
-  const normCity =
-    cityLower === 'nyc'
-      ? 'new york'
-      : cityLower === 'la'
-        ? 'los angeles'
-        : cityLower;
+  const sellerCityKey = normalizeCityKey(listing.city);
+  const sellerCoords = {
+    latitude: listing.latitude,
+    longitude: listing.longitude,
+  };
 
-  const pool = availableHubs.filter(
+  const cityAndRadiusPool = availableHubs.filter(
     (h) =>
       h.countryCode === listing.countryCode &&
-      (h.city.toLowerCase().includes(normCity) || normCity.includes(h.city.toLowerCase()))
+      normalizeCityKey(h.city) === sellerCityKey &&
+      haversineMeters(sellerCoords, h) <= MAX_FAIR_MEET_RADIUS_METERS
+  );
+  const radiusPool = availableHubs.filter(
+    (h) =>
+      h.countryCode === listing.countryCode &&
+      haversineMeters(sellerCoords, h) <= MAX_FAIR_MEET_RADIUS_METERS
+  );
+  const cityOnlyPool = availableHubs.filter(
+    (h) =>
+      h.countryCode === listing.countryCode &&
+      normalizeCityKey(h.city) === sellerCityKey
   );
   const cityHubs =
-    pool.length > 0
-      ? pool
-      : availableHubs.filter((h) => h.countryCode === listing.countryCode);
+    cityAndRadiusPool.length > 0
+      ? cityAndRadiusPool
+      : radiusPool.length > 0
+        ? radiusPool
+        : cityOnlyPool.length > 0
+          ? cityOnlyPool
+          : [...availableHubs].sort(
+              (a, b) => haversineMeters(sellerCoords, a) - haversineMeters(sellerCoords, b)
+            ).slice(0, 5);
 
   const sellerPublicLat = listing.latitude;
   const sellerPublicLng = listing.longitude;
 
-  const isSameCityRegion =
-    haversineMeters(
-      { latitude: sellerPublicLat, longitude: sellerPublicLng },
-      { latitude: buyerArea.latitude, longitude: buyerArea.longitude }
-    ) < 90_000;
-
-  const anchorHub =
-    cityHubs[0] ?? availableHubs[0];
-  const effectiveBuyerLat = isSameCityRegion
-    ? buyerArea.latitude
-    : Number((anchorHub.latitude + 0.012).toFixed(6));
-  const effectiveBuyerLng = isSameCityRegion
-    ? buyerArea.longitude
-    : Number((anchorHub.longitude + 0.009).toFixed(6));
+  const anchorHub = cityHubs[0] ?? availableHubs[0];
+  // Never rewrite cross-region Buyer coordinates onto Seller's city anchor; keep real distance for out-of-region guard.
+  const effectiveBuyerLat = buyerArea.latitude;
+  const effectiveBuyerLng = buyerArea.longitude;
 
   const seller = {
     id: 'seller',

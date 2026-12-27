@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  AlertCircle,
   ArrowUpRight,
   CheckCircle2,
   Clock,
@@ -23,7 +24,10 @@ interface SmartQueueTabProps {
   walletCredits: number;
   onSelectSlot: (skuId: string) => void;
   onSimulateCartCapture: (skuId: string) => void;
-  onCompleteCapturedCart: (skuId: string, creditCost: number) => boolean;
+  onCompleteCapturedCart: (
+    skuId: string,
+    creditCost: number
+  ) => Promise<{ ok: boolean; error?: string }>;
   onCancelSlot: (skuId: string) => Promise<void>;
 }
 
@@ -47,6 +51,8 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
   const rankCardRef = useRef<HTMLElement | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number>(INITIAL_CYCLE_SECONDS);
   const [cancellingSkuId, setCancellingSkuId] = useState<string | null>(null);
+  const [payingSkuId, setPayingSkuId] = useState<string | null>(null);
+  const [cartError, setCartError] = useState<string | null>(null);
 
   useTasteEffect(rankCardRef, 'edge-glow', {
     seed: 102,
@@ -230,6 +236,13 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
       )}
 
       {/* 2. TRACKED AUTO-SLOT SKU LIST (Checkout locked until real cart captured) */}
+      {cartError && (
+        <div className="flex items-center gap-2 rounded-[12px] border border-rose-500/55 bg-rose-500/15 px-3 py-2 font-mono text-[11px] font-semibold text-rose-300">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{cartError}</span>
+        </div>
+      )}
+
       <article
         aria-label={t('queue.trackedListTitle', { count: queuedSlots.length })}
         className="card vioris-card-compact m-nolift overflow-hidden rounded-[20px] border border-zinc-800 bg-[#111114]"
@@ -310,16 +323,27 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                 ) : isCaptured ? (
                   <button
                     type="button"
-                    disabled={walletCredits < CART_CAPTURE_CREDIT_FEE}
+                    disabled={walletCredits < CART_CAPTURE_CREDIT_FEE || payingSkuId === slot.skuId}
                     onClick={async () => {
                       await triggerCheckoutImpact();
-                      onCompleteCapturedCart(slot.skuId, CART_CAPTURE_CREDIT_FEE);
+                      setCartError(null);
+                      setPayingSkuId(slot.skuId);
+                      const res = await onCompleteCapturedCart(
+                        slot.skuId,
+                        CART_CAPTURE_CREDIT_FEE
+                      );
+                      setPayingSkuId(null);
+                      if (!res.ok) {
+                        setCartError(res.error || t('queue.cartPayFailed'));
+                      }
                     }}
-                    className="btn flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#34D399] bg-[#10B981] font-display text-[12px] font-bold text-[#09090B]"
+                    className="btn flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#34D399] bg-[#10B981] font-display text-[12px] font-bold text-[#09090B] disabled:opacity-60"
                   >
                     <Zap className="h-3.5 w-3.5 fill-[#09090B]" />
                     <span>
-                      {t('queue.payWithCreditsBtn', { cost: CART_CAPTURE_CREDIT_FEE })}
+                      {payingSkuId === slot.skuId
+                        ? t('queue.payingCartBtn', { cost: CART_CAPTURE_CREDIT_FEE })
+                        : t('queue.payWithCreditsBtn', { cost: CART_CAPTURE_CREDIT_FEE })}
                     </span>
                   </button>
                 ) : (

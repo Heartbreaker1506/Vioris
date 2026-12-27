@@ -13,14 +13,14 @@ import {
   User,
 } from 'lucide-react';
 import {
-  checkBackendHealthApi,
   getConfiguredApiBase,
   loginUserApi,
   registerUserApi,
   setConfiguredApiBase,
+  wakeServerWithRetryApi,
   type AuthSessionResponse,
 } from '../services/viorisApi';
-import type { DemoPreset, RegionCode } from '../types/vioris';
+import type { DemoPreset, RegionCode, ServerWakeState } from '../types/vioris';
 import { REGIONS } from '../utils/currency';
 import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
 
@@ -56,13 +56,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [serverWakeState, setServerWakeState] = useState<ServerWakeState>('waking');
+  const [wakeProgress, setWakeProgress] = useState<{ attempt: number; max: number }>({
+    attempt: 1,
+    max: 3,
+  });
   const [serverPanelOpen, setServerPanelOpen] = useState(false);
   const [apiUrlInput, setApiUrlInput] = useState(() => getConfiguredApiBase());
   const [demoDrawerOpen, setDemoDrawerOpen] = useState(false);
   const [loadingPreset, setLoadingPreset] = useState<DemoPreset | null>(null);
 
   const probeServer = async () => {
-    const res = await checkBackendHealthApi();
+    setServerWakeState('waking');
+    setWakeProgress({ attempt: 1, max: 3 });
+    const res = await wakeServerWithRetryApi((state, attempt, max) => {
+      setServerWakeState(state);
+      setWakeProgress({ attempt, max });
+      setServerOnline(state === 'online' ? true : state === 'offline' ? false : null);
+    });
     setServerOnline(res.ok);
   };
 
@@ -200,9 +211,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]'
                   }`}
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full bg-current ${
+                      serverWakeState === 'waking' ? 'animate-ping' : ''
+                    }`}
+                  />
                   <span>
-                    {serverOnline ? t('auth.serverOnline') : t('auth.serverOffline')}
+                    {serverWakeState === 'waking'
+                      ? t('auth.serverWaking', {
+                          attempt: wakeProgress.attempt,
+                          max: wakeProgress.max,
+                        })
+                      : serverOnline
+                        ? t('auth.serverOnline')
+                        : t('auth.serverOffline')}
                   </span>
                 </span>
 

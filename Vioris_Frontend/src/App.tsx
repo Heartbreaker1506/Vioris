@@ -32,9 +32,12 @@ import {
   fetchWalletProfile,
   joinSmartQueueApi,
   logoutUserApi,
+  payCapturedCartApi,
+  pingKeepWarmApi,
   reportMeetupNoShowApi,
   scanAllConcertsApi,
   subscribeRealtimeMonitor,
+  wakeServerWithRetryApi,
   type AuthSessionResponse,
   type RealtimeDropEvent,
 } from './services/viorisApi';
@@ -53,6 +56,7 @@ import type {
   QueuedSlotEntry,
   RegionCode,
   SafeExchangeHub,
+  ServerWakeState,
   TabId,
   WalletProfile,
 } from './types/vioris';
@@ -216,9 +220,10 @@ export function App() {
   const [requestedC2cIds, setRequestedC2cIds] = useState<string[]>([]);
   const [bookings, setBookings] = useState<MeetupBookingRecord[]>([]);
 
-  // Mandatory JWT Auth Gate state
+  // Mandatory JWT Auth Gate + Server Wake State
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [serverWakeState, setServerWakeState] = useState<ServerWakeState>('waking');
 
   // Modals & 2 AM Alarm Siren state
   const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
@@ -278,10 +283,13 @@ export function App() {
     }
   };
 
-  // Boot check: restore existing valid JWT session (or explicit active QA preset; NEVER bypass fresh Login!)
+  // Boot check: wake Render server with auto-retry + restore existing valid JWT session (or explicit active QA preset)
   useEffect(() => {
     let active = true;
     const checkInitialSession = async () => {
+      void wakeServerWithRetryApi((state) => {
+        if (active) setServerWakeState(state);
+      });
       const existingSession = await fetchMeApi();
       if (!active) return;
 
@@ -360,6 +368,15 @@ export function App() {
       },
     });
   }, [isAuthenticated, region]);
+
+  // Keep Render backend warm every 4 minutes while authenticated
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const warmId = window.setInterval(() => {
+      void pingKeepWarmApi();
+    }, 4 * 60 * 1000);
+    return () => window.clearInterval(warmId);
+  }, [isAuthenticated]);
 
   // Re-fetch C2C display currency breakdown when region switches (if backend online)
   useEffect(() => {
@@ -506,6 +523,9 @@ export function App() {
     if (!slot) return;
 
     const cancelRes = await cancelSmartQueueApi(slot.queueId);
+    if (!cancelRes.ok) {
+      return;
+    }
     const refund = cancelRes.refundedCredits ?? slot.stakedCredits ?? 30;
     const nextBalance =
       cancelRes.newBalance !== undefined
@@ -549,25 +569,57 @@ export function App() {
     );
   };
 
-  const handleCompleteCapturedCart = (skuId: string, creditCost: number): boolean => {
-    if (walletProfile.credits < creditCost || paidSkuIds.includes(skuId)) return false;
+  const handleCompleteCapturedCart = async (
+    skuId: string,
+    creditCost: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (paidSkuIds.includes(skuId)) return { ok: true };
+    if (walletProfile.credits < creditCost) {
+      return { ok: false, error: t('feed.ctaInsufficient') };
+    }
     const slot = queuedSlots.find((s) => s.skuId === skuId);
-    const nextBalance = Math.max(0, walletProfile.credits - creditCost);
+    const payRes = await payCapturedCartApi({
+      userId: walletProfile.userId,
+      queueId: slot?.queueId,
+      targetBackendId: slot?.targetBackendId,
+      skuCode: slot?.skuCode || skuId,
+      creditCost,
+    });
+    if (!payRes.ok) {
+      return {
+        ok: false,
+        error: payRes.error || t('queue.cartPayFailed'),
+      };
+    }
+
+    const charged = payRes.alreadyPaid ? 0 : (payRes.deductedCredits ?? creditCost);
+    const nextBalance =
+      payRes.newBalance !== undefined
+        ? payRes.newBalance
+        : Math.max(0, walletProfile.credits - charged);
+
     setPaidSkuIds((prev) => [...prev, skuId]);
-    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
-    setTransactions((prev) => [
-      {
-        id: `tx-cart-${Date.now()}`,
-        type: 'STAKE_QUEUE',
-        amount: -creditCost,
-        balanceAfter: nextBalance,
-        currency: REGIONS[region].currency,
-        description: `Direct Cart Checkout (${slot?.skuCode || skuId})`,
-        createdAt: new Date().toISOString(),
-      },
+    setWalletProfile((prev) => ({
       ...prev,
-    ]);
-    return true;
+      credits: nextBalance,
+      source: payRes.fromBackend ? 'VIORIS_BACKEND' : prev.source,
+    }));
+    if (!payRes.alreadyPaid) {
+      setTransactions((prev) => [
+        {
+          id: `tx-cart-${Date.now()}`,
+          type: 'CART_CAPTURE_PAYMENT' as EscrowTransactionEntry['type'],
+          amount: -charged,
+          balanceAfter: nextBalance,
+          currency: REGIONS[region].currency,
+          description: `Direct Cart Checkout (${slot?.skuCode || skuId})`,
+          createdAt: new Date().toISOString(),
+          referenceId: slot?.queueId,
+        },
+        ...prev,
+      ]);
+    }
+    return { ok: true };
   };
 
   const handleCreateTradeListing = async (
@@ -683,11 +735,22 @@ export function App() {
     return { ok: true, fairMeet: calc };
   };
 
-  const handleConfirmBooking = async (bookingId: string) => {
+  const handleConfirmBooking = async (
+    bookingId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     const target = bookings.find((b) => b.id === bookingId);
-    if (!target || target.escrowStatus !== 'LOCKED_BOTH') return;
+    if (!target || target.escrowStatus !== 'LOCKED_BOTH') {
+      return { ok: false, error: t('fairmeet.escrowActionFailed') };
+    }
 
     const res = await confirmMeetupBookingApi(bookingId);
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: res.error || t('fairmeet.escrowActionFailed'),
+      };
+    }
+
     const refund = res.refundedEach ?? 30;
     const nextBalance =
       res.buyerBalance !== undefined
@@ -713,13 +776,25 @@ export function App() {
       },
       ...prev,
     ]);
+    return { ok: true };
   };
 
-  const handleReportNoShowBooking = async (bookingId: string) => {
+  const handleReportNoShowBooking = async (
+    bookingId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     const target = bookings.find((b) => b.id === bookingId);
-    if (!target || target.escrowStatus !== 'LOCKED_BOTH') return;
+    if (!target || target.escrowStatus !== 'LOCKED_BOTH') {
+      return { ok: false, error: t('fairmeet.escrowActionFailed') };
+    }
 
     const res = await reportMeetupNoShowApi(bookingId, 'SELLER');
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: res.error || t('fairmeet.escrowActionFailed'),
+      };
+    }
+
     const awarded = res.awardedCredits ?? 45;
     const nextBalance =
       res.presentUserBalance !== undefined
@@ -745,6 +820,39 @@ export function App() {
       },
       ...prev,
     ]);
+    return { ok: true };
+  };
+
+  const handlePayOSConfirmed = (payload: {
+    creditsAdded: number;
+    newBalance?: number;
+    orderCode: string | number;
+    duplicate?: boolean;
+    mode?: string;
+  }) => {
+    const nextBalance =
+      payload.newBalance !== undefined
+        ? payload.newBalance
+        : payload.duplicate
+          ? walletProfile.credits
+          : walletProfile.credits + payload.creditsAdded;
+
+    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
+    if (!payload.duplicate && payload.creditsAdded > 0) {
+      setTransactions((prev) => [
+        {
+          id: `tx-payos-${payload.orderCode}-${Date.now()}`,
+          type: 'TOPUP',
+          amount: payload.creditsAdded,
+          balanceAfter: nextBalance,
+          currency: 'VND',
+          description: `PayOS VietQR #${payload.orderCode} (${payload.mode || 'CONFIRMED'})`,
+          createdAt: new Date().toISOString(),
+          referenceId: String(payload.orderCode),
+        },
+        ...prev,
+      ]);
+    }
   };
 
   const handleRefreshWallet = async (): Promise<WalletProfile | null> => {
@@ -1006,6 +1114,7 @@ export function App() {
               region={region}
               drops={drops}
               feedSource={feedSource}
+              serverWakeState={serverWakeState}
               queuedSlots={queuedSlots}
               walletCredits={walletProfile.credits}
               isScanningConcerts={isScanningConcerts}
@@ -1059,8 +1168,10 @@ export function App() {
               wallet={walletProfile}
               transactions={transactions}
               activeDemoPreset={activeDemoPreset}
+              serverWakeState={serverWakeState}
               onDemoLogin={handleDemoLogin}
               onRefreshWallet={handleRefreshWallet}
+              onPayOSConfirmed={handlePayOSConfirmed}
               onLogout={handleLogout}
               onActivateVip={handleActivateVip}
               onTrigger2AmAlarm={handleTrigger2AmAlarm}

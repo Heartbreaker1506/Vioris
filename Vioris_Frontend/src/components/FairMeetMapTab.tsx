@@ -22,7 +22,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { buildTwoPersonMeetupContext } from '../data/c2cListings';
+import {
+  buildTwoPersonMeetupContext,
+  haversineMeters,
+  normalizeCityKey,
+  OUT_OF_REGION_DISTANCE_METERS,
+} from '../data/c2cListings';
 import {
   PRESET_FAIR_MEET_CALCULATION,
   PUBLIC_DISTRICT_PRESETS,
@@ -62,6 +67,8 @@ interface FairMeetMapTabProps {
       avatarCode: string;
       latitude: number;
       longitude: number;
+      city?: string;
+      countryCode?: RegionCode;
     };
     buyer: {
       id: string;
@@ -70,11 +77,12 @@ interface FairMeetMapTabProps {
       avatarCode: string;
       latitude: number;
       longitude: number;
+      city?: string;
     };
     hub: SafeExchangeHub;
   }) => Promise<{ ok: boolean; fairMeet?: FairMeetCalculation; error?: string }>;
-  onConfirmBooking: (bookingId: string) => Promise<void>;
-  onReportNoShowBooking: (bookingId: string) => Promise<void>;
+  onConfirmBooking: (bookingId: string) => Promise<{ ok: boolean; error?: string }>;
+  onReportNoShowBooking: (bookingId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const DARK_MATTER_GL_STYLE =
@@ -206,6 +214,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   const [mapReady, setMapReady] = useState<boolean>(false);
 
   const [escrowNotice, setEscrowNotice] = useState<string | null>(null);
+  const [escrowError, setEscrowError] = useState<string | null>(null);
   const [exportPct, setExportPct] = useState<number | null>(null);
   const [videoResult, setVideoResult] = useState<ExportVideoResult | null>(null);
 
@@ -228,6 +237,12 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
     isOrbitingRef.current = isOrbiting;
   }, [isOrbiting]);
 
+  useEffect(() => {
+    setOneTimeGps(null);
+    setSelectedDistrictId(pickDefaultDistrict(region).id);
+    setDraftDistrictId(pickDefaultDistrict(region).id);
+  }, [region]);
+
   // Keep selected listing valid if listings prop grows
   useEffect(() => {
     if (!selectedListing && listings.length > 0) {
@@ -247,6 +262,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
       return {
         name: isVi ? 'Bạn' : 'You',
         district: oneTimeGps.label,
+        city: undefined as string | undefined,
         latitude: oneTimeGps.lat,
         longitude: oneTimeGps.lng,
       };
@@ -254,6 +270,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
     return {
       name: isVi ? 'Bạn' : 'You',
       district: isVi ? selectedDistrict.labelVi : selectedDistrict.labelEn,
+      city: selectedDistrict.city,
       latitude: selectedDistrict.latitude,
       longitude: selectedDistrict.longitude,
     };
@@ -268,8 +285,15 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
     try {
       const ctx = buildTwoPersonMeetupContext(listing, area, hubs);
       const calc = await calculateTwoPersonFairMeet({
-        seller: ctx.seller,
-        buyer: ctx.buyer,
+        seller: {
+          ...ctx.seller,
+          city: listing.city,
+          countryCode: listing.countryCode,
+        },
+        buyer: {
+          ...ctx.buyer,
+          city: area.city,
+        },
         hub: ctx.hub,
       });
       setFairMeet(calc);
@@ -436,27 +460,70 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
     );
   };
 
+  const handleSwitchAreaToListingCity = (listing = selectedListing) => {
+    if (!listing) return;
+    void triggerLightTap();
+    const matched = pickDefaultDistrict(listing.countryCode, listing.city);
+    setOneTimeGps(null);
+    setSelectedDistrictId(matched.id);
+    setEscrowError(null);
+  };
+
   const handleRequestC2CFairMeet = async (listing: C2CListing) => {
     if (isBookingId) return;
+    setEscrowError(null);
+
+    const distMeters = haversineMeters(
+      { latitude: listing.latitude, longitude: listing.longitude },
+      buyerArea
+    );
+    const sellerCityKey = normalizeCityKey(listing.city);
+    const buyerCityKey = normalizeCityKey(buyerArea.city);
+    const isCrossRegion =
+      distMeters > OUT_OF_REGION_DISTANCE_METERS ||
+      (Boolean(sellerCityKey && buyerCityKey && sellerCityKey !== buyerCityKey) &&
+        distMeters > 50_000);
+
+    if (isCrossRegion) {
+      const km = Math.round(distMeters / 1000).toLocaleString();
+      setSelectedListing(listing);
+      setEscrowError(
+        t('fairmeet.outOfRegionRequestBlocked', {
+          km,
+          city: listing.city,
+        })
+      );
+      window.setTimeout(() => setEscrowError(null), 6500);
+      return;
+    }
+
     setIsBookingId(listing.id);
     try {
       const ctx = buildTwoPersonMeetupContext(listing, buyerArea, hubs);
       const res = await onRequestFairMeetEscrow({
         listing,
-        seller: ctx.seller,
-        buyer: ctx.buyer,
+        seller: {
+          ...ctx.seller,
+          city: listing.city,
+          countryCode: listing.countryCode,
+        },
+        buyer: {
+          ...ctx.buyer,
+          city: buyerArea.city,
+        },
         hub: ctx.hub,
       });
       if (!res.ok) {
         if (res.error) {
-          setEscrowNotice(res.error);
-          window.setTimeout(() => setEscrowNotice(null), 3600);
+          setEscrowError(res.error);
+          window.setTimeout(() => setEscrowError(null), 5000);
         }
         return;
       }
 
       await triggerCheckoutImpact();
       setSelectedListing(listing);
+      setEscrowError(null);
       setEscrowNotice(t('fairmeet.depositToast', { hub: ctx.hub.name }));
       setSubView('map');
       if (res.fairMeet) {
@@ -470,9 +537,15 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
 
   const handleConfirmMeetupClick = async (bookingId: string) => {
     void triggerCheckoutImpact();
+    setEscrowError(null);
     setActionBookingId(bookingId);
     try {
-      await onConfirmBooking(bookingId);
+      const res = await onConfirmBooking(bookingId);
+      if (!res.ok) {
+        setEscrowError(res.error || t('fairmeet.escrowActionFailed'));
+        window.setTimeout(() => setEscrowError(null), 5500);
+        return;
+      }
       setEscrowNotice(t('fairmeet.confirmedToast'));
       window.setTimeout(() => setEscrowNotice(null), 4500);
     } finally {
@@ -482,9 +555,15 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
 
   const handleReportNoShowClick = async (bookingId: string) => {
     void triggerLightTap();
+    setEscrowError(null);
     setActionBookingId(bookingId);
     try {
-      await onReportNoShowBooking(bookingId);
+      const res = await onReportNoShowBooking(bookingId);
+      if (!res.ok) {
+        setEscrowError(res.error || t('fairmeet.escrowActionFailed'));
+        window.setTimeout(() => setEscrowError(null), 5500);
+        return;
+      }
       setEscrowNotice(t('fairmeet.noShowToast'));
       window.setTimeout(() => setEscrowNotice(null), 4500);
     } finally {
@@ -719,10 +798,51 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
               </button>
             </div>
 
+            {escrowError && (
+              <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-rose-500/60 bg-[#111114]/95 px-3 py-2 font-sans text-[11px] font-medium leading-snug text-rose-300 shadow-lg">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                <span>{escrowError}</span>
+              </div>
+            )}
+
             {escrowNotice && (
               <div className="pointer-events-auto flex items-center gap-2 rounded-[10px] border border-[#10B981]/55 bg-[#111114]/95 px-3 py-2 font-sans text-[11px] font-medium leading-snug text-[#10B981] shadow-lg">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 <span>{escrowNotice}</span>
+              </div>
+            )}
+
+            {fairMeet.outOfRegion && (
+              <div className="pointer-events-auto space-y-1.5 rounded-[12px] border border-rose-500/65 bg-[#111114]/95 p-2.5 shadow-xl">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-[10.5px] font-bold text-rose-300">
+                      {t('fairmeet.outOfRegionTitle', {
+                        km: fairMeet.maxPairDistanceKm ?? '—',
+                      })}
+                    </p>
+                    <p className="mt-0.5 font-sans text-[10.5px] leading-snug text-zinc-300">
+                      {fairMeet.outOfRegionReason ||
+                        t('fairmeet.outOfRegionDesc', {
+                          buyerCity: fairMeet.buyerCity || buyerArea.district,
+                          sellerCity: fairMeet.sellerCity || selectedListing?.city || '',
+                        })}
+                    </p>
+                  </div>
+                </div>
+                {selectedListing && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchAreaToListingCity(selectedListing)}
+                    className="btn flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] border border-[#FBBF24] bg-[#F59E0B] font-mono text-[10.5px] font-bold text-[#09090B]"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>
+                      {t('fairmeet.switchRegionAreaBtn', { city: selectedListing.city })}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -782,8 +902,16 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
 
                 <div className="shrink-0 text-right font-mono">
                   <p className="text-[9.5px] text-zinc-400">{t('fairmeet.fairness')}</p>
-                  <p className="tnum text-[14.5px] font-bold text-[#10B981]">
-                    {fairMeet.bestCafe.fairnessMetrics.fairnessScore}%
+                  <p
+                    className={`tnum text-[14.5px] font-bold ${
+                      fairMeet.outOfRegion ? 'text-rose-400' : 'text-[#10B981]'
+                    }`}
+                  >
+                    {fairMeet.outOfRegion
+                      ? isVi
+                        ? 'Khác vùng'
+                        : 'Mismatch'
+                      : `${fairMeet.bestCafe.fairnessMetrics.fairnessScore}%`}
                   </p>
                 </div>
               </div>
@@ -876,7 +1004,28 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
         {/* C2C PASS & TRADE VIEW (Active Bookings + Post Pass/Trade + 20 Verified Listings) */}
         {subView === 'c2c' && (
           <div className="no-scrollbar relative z-20 h-full space-y-3 overflow-y-auto bg-[#09090B] px-3.5 pb-4 pt-3">
-            {/* Escrow Notice inside C2C View */}
+            {/* Escrow Error & Notice inside C2C View */}
+            {escrowError && (
+              <div className="space-y-2 rounded-[12px] border border-rose-500/60 bg-rose-500/10 px-3 py-2.5 font-sans text-[11.5px] font-medium text-rose-200">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <span>{escrowError}</span>
+                </div>
+                {selectedListing && (
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchAreaToListingCity(selectedListing)}
+                    className="btn flex h-8 w-full items-center justify-center gap-1.5 rounded-[8px] border border-[#FBBF24] bg-[#F59E0B] font-mono text-[10.5px] font-bold text-[#09090B]"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>
+                      {t('fairmeet.switchRegionAreaBtn', { city: selectedListing.city })}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {escrowNotice && (
               <div className="flex items-center gap-2 rounded-[12px] border border-[#10B981]/55 bg-[#10B981]/10 px-3 py-2 font-sans text-[11.5px] font-medium text-[#10B981]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />

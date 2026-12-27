@@ -184,9 +184,16 @@ export interface PartnerVenue {
   };
 }
 
+export type ServerWakeState = 'online' | 'waking' | 'offline';
+
 export interface FairMeetCalculation {
   source: 'VIORIS_BACKEND' | 'OSRM_PUBLIC_LIVE' | 'PRESET_STREET_CACHE';
   privacyProtected: boolean;
+  outOfRegion?: boolean;
+  outOfRegionReason?: string;
+  maxPairDistanceKm?: number;
+  sellerCity?: string;
+  buyerCity?: string;
   bestCafe: PartnerVenue;
   parties: MeetupPartyEstimate[];
   computedInMs: number;

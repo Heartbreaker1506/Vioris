@@ -21,6 +21,7 @@ import type {
   DropStatusFilter,
   QueuedSlotEntry,
   RegionCode,
+  ServerWakeState,
 } from '../types/vioris';
 import { formatRegionPrice } from '../utils/currency';
 import {
@@ -33,6 +34,7 @@ interface LiveDropFeedTabProps {
   region: RegionCode;
   drops: DropCatalogItem[];
   feedSource: 'VIORIS_BACKEND' | 'LOCAL_SNAPSHOT';
+  serverWakeState?: ServerWakeState;
   queuedSlots: QueuedSlotEntry[];
   walletCredits: number;
   isScanningConcerts?: boolean;
@@ -61,6 +63,7 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
   region,
   drops,
   feedSource,
+  serverWakeState = 'offline',
   queuedSlots,
   walletCredits,
   isScanningConcerts = false,
@@ -196,7 +199,9 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
           >
             {feedSource === 'VIORIS_BACKEND'
               ? t('scanner.sourceLive')
-              : t('scanner.sourceSnapshot')}
+              : serverWakeState === 'waking'
+                ? t('scanner.sourceWaking')
+                : t('scanner.sourceSnapshot')}
           </span>
         </div>
 

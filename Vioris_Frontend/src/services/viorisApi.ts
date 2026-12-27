@@ -1,4 +1,4 @@
-import { C2C_LISTINGS, haversineMeters } from '../data/c2cListings';
+import { C2C_LISTINGS, haversineMeters, normalizeCityKey, OUT_OF_REGION_DISTANCE_METERS } from '../data/c2cListings';
 import { CATALOG_50_SKUS } from '../data/catalogSkus';
 import { PRESET_FAIR_MEET_CALCULATION } from '../data/fairMeetPresets';
 import { VERIFIED_SAFE_HUBS } from '../data/safeExchangeHubs';
@@ -14,6 +14,7 @@ import type {
   QueuedSlotEntry,
   RegionCode,
   SafeExchangeHub,
+  ServerWakeState,
   WalletProfile,
 } from '../types/vioris';
 
@@ -89,6 +90,17 @@ function formatApiError(err: unknown, fallback = 'Backend unreachable'): string 
   return fallback;
 }
 
+export async function pingKeepWarmApi(): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(apiUrl('/api/v1/ping'), { method: 'GET' }, 7000);
+    if (!res.ok) return false;
+    const data = await res.json();
+    return Boolean(data?.ok || data?.success);
+  } catch {
+    return false;
+  }
+}
+
 export async function checkBackendHealthApi(): Promise<{
   ok: boolean;
   sseSupported?: boolean;
@@ -96,7 +108,7 @@ export async function checkBackendHealthApi(): Promise<{
   restockAlertsCreated?: number;
 }> {
   try {
-    const res = await fetchWithTimeout(apiUrl('/api/v1/health'), { headers: authHeaders() }, 4000);
+    const res = await fetchWithTimeout(apiUrl('/api/v1/health'), { headers: authHeaders() }, 8000);
     if (!res.ok) return { ok: false };
     const data = await res.json();
     if (!data?.success || data?.backendOffline) return { ok: false };
@@ -111,6 +123,42 @@ export async function checkBackendHealthApi(): Promise<{
     };
   } catch {
     return { ok: false };
+  }
+}
+
+export async function wakeServerWithRetryApi(
+  onStatus?: (state: ServerWakeState, attempt: number, maxAttempts: number) => void,
+  maxAttempts = 3
+): Promise<{
+  ok: boolean;
+  health?: Awaited<ReturnType<typeof checkBackendHealthApi>>;
+}> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    onStatus?.('waking', attempt, maxAttempts);
+    const pinged = await pingKeepWarmApi();
+    const health = await checkBackendHealthApi();
+    if (pinged || health.ok) {
+      onStatus?.('online', attempt, maxAttempts);
+      return { ok: true, health };
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((resolve) => window.setTimeout(resolve, attempt * 2200));
+    }
+  }
+  onStatus?.('offline', maxAttempts, maxAttempts);
+  return { ok: false };
+}
+
+export async function triggerTestRestockAlertApi(): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/monitor/test-alert'),
+      { method: 'POST', headers: authHeaders() },
+      8000
+    );
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -543,6 +591,8 @@ function mapBackendTargetRow(
     forceConcertCategory ||
     platform === 'TICKETBOX' ||
     platform === 'MELON_TICKET' ||
+    platform === 'TICKETMASTER' ||
+    platform === 'AXS' ||
     rawCat.toLowerCase().includes('concert') ||
     nameVi.toLowerCase().includes('concert');
 
@@ -575,7 +625,11 @@ function mapBackendTargetRow(
     brand: isConcert
       ? platform === 'MELON_TICKET'
         ? 'Melon Ticket Global'
-        : 'Ticketbox VN'
+        : platform === 'TICKETMASTER'
+          ? 'Ticketmaster Global'
+          : platform === 'AXS'
+            ? 'AXS Official'
+            : 'Ticketbox VN'
       : rawCat || matched?.brand || 'POP MART',
     category,
     nameVi,
@@ -587,7 +641,12 @@ function mapBackendTargetRow(
     retailPriceVnd: Math.round(retailVnd),
     resalePriceVnd: Math.round(resaleVnd),
     profitVnd: Math.round(resaleVnd - retailVnd),
-    roiPct: retailVnd > 0 ? Math.round(((resaleVnd - retailVnd) / retailVnd) * 100) : 0,
+    roiPct:
+      row.roiPercent !== undefined && row.roiPercent !== null
+        ? Math.round(Number(row.roiPercent))
+        : retailVnd > 0
+          ? Math.round(((resaleVnd - retailVnd) / retailVnd) * 100)
+          : 0,
     imageUrl: inferImageFromTarget(rawCat || platform, nameVi),
     status: isLive ? 'LIVE_DROP' : matched?.status || 'UPCOMING_DROP',
     countdownSec: isLive ? 0 : matched?.countdownSec || 900 + idx * 120,
@@ -782,29 +841,38 @@ export async function joinSmartQueueApi(params: {
             autoReserve: true,
           }),
         },
-        12000
+        25000
       );
       const data = await res.json();
-      if (!data?.backendOffline) {
-        if (!res.ok) {
-          return {
-            ok: false,
-            fromBackend: true,
-            error: data?.error || `HTTP ${res.status}`,
-            statusCode: res.status,
-          };
-        }
+      if (data?.backendOffline) {
         return {
-          ok: true,
-          fromBackend: true,
-          queueId: data.queue?.id ? String(data.queue.id) : undefined,
-          position: data.queue?.position ? Number(data.queue.position) : 2,
-          remainingCredits:
-            data.remainingCredits !== undefined ? Number(data.remainingCredits) : undefined,
+          ok: false,
+          fromBackend: false,
+          error: 'Server đang khởi động hoặc ngoại tuyến. Chờ vài giây rồi bấm thử lại.',
         };
       }
-    } catch {
-      // Backend unreachable -> offline queue simulation
+      if (!res.ok) {
+        return {
+          ok: false,
+          fromBackend: true,
+          error: data?.error || `HTTP ${res.status}`,
+          statusCode: res.status,
+        };
+      }
+      return {
+        ok: true,
+        fromBackend: true,
+        queueId: data.queue?.id ? String(data.queue.id) : undefined,
+        position: data.queue?.position ? Number(data.queue.position) : 2,
+        remainingCredits:
+          data.remainingCredits !== undefined ? Number(data.remainingCredits) : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: formatApiError(err, 'Không thể kết nối API đặt Slot. Vui lòng thử lại.'),
+      };
     }
   }
 
@@ -818,13 +886,19 @@ export async function joinSmartQueueApi(params: {
 
 export async function cancelSmartQueueApi(
   queueId?: string
-): Promise<{ ok: boolean; fromBackend: boolean; refundedCredits?: number; newBalance?: number }> {
+): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  refundedCredits?: number;
+  newBalance?: number;
+  error?: string;
+}> {
   if (queueId && !queueId.startsWith('local-')) {
     try {
       const res = await fetchWithTimeout(
         apiUrl(`/api/v1/queues/${encodeURIComponent(queueId)}/cancel`),
         { method: 'POST', headers: authHeaders() },
-        4000
+        25000
       );
       const data = await res.json();
       if (res.ok && data?.success && !data?.backendOffline) {
@@ -835,8 +909,17 @@ export async function cancelSmartQueueApi(
           newBalance: data.newBalance !== undefined ? Number(data.newBalance) : undefined,
         };
       }
-    } catch {
-      // Fallback cleanly offline
+      return {
+        ok: false,
+        fromBackend: !data?.backendOffline,
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: formatApiError(err, 'Không thể hủy Slot trên server lúc này.'),
+      };
     }
   }
 
@@ -844,6 +927,75 @@ export async function cancelSmartQueueApi(
     ok: true,
     fromBackend: false,
     refundedCredits: 30,
+  };
+}
+
+export async function payCapturedCartApi(params: {
+  userId?: string;
+  queueId?: string;
+  targetBackendId?: string;
+  skuCode: string;
+  creditCost?: number;
+}): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  alreadyPaid?: boolean;
+  deductedCredits?: number;
+  newBalance?: number;
+  error?: string;
+}> {
+  const { userId, queueId, targetBackendId, skuCode, creditCost = 20 } = params;
+  if (userId && !userId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/queues/captured-cart/pay'),
+        {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            queueId: queueId && !queueId.startsWith('local-') ? queueId : undefined,
+            targetId: targetBackendId,
+            skuCode,
+            creditCost,
+          }),
+        },
+        25000
+      );
+      const data = await res.json();
+      if (data?.backendOffline) {
+        return {
+          ok: false,
+          fromBackend: false,
+          error: 'Server đang khởi động hoặc ngoại tuyến. Không thể trừ Credits vào Cloud DB.',
+        };
+      }
+      if (!res.ok || !data?.success) {
+        return {
+          ok: false,
+          fromBackend: true,
+          error: data?.error || `HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: true,
+        fromBackend: true,
+        alreadyPaid: Boolean(data.alreadyPaid),
+        deductedCredits: Number(data.deductedCredits ?? creditCost),
+        newBalance: data.newBalance !== undefined ? Number(data.newBalance) : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: formatApiError(err, 'Lỗi kết nối API Pay Captured Cart.'),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    fromBackend: false,
+    deductedCredits: creditCost,
   };
 }
 
@@ -939,6 +1091,28 @@ export async function fetchC2CListings(
         const cc = (String(row.countryCode || 'VN').toUpperCase() as RegionCode) || 'VN';
         const listingType = String(row.listingType || 'SELL').toUpperCase() === 'TRADE' ? 'TRADE' : 'PASS';
         const title = String(row.title || 'Collectible Listing');
+        const defaultCoords =
+          cc === 'UK'
+            ? { lat: 51.5074, lng: -0.1278, city: 'London' }
+            : cc === 'US'
+              ? { lat: 40.758, lng: -73.9855, city: 'New York' }
+              : { lat: 10.7725, lng: 106.698, city: 'TP.HCM' };
+        const lat = Number(row.meetupLat || seller.defaultLat || defaultCoords.lat);
+        const lng = Number(row.meetupLng || seller.defaultLng || defaultCoords.lng);
+        const inferredCity = row.city
+          ? String(row.city)
+          : cc === 'UK'
+            ? 'London'
+            : cc === 'US'
+              ? lng < -100
+                ? 'Los Angeles'
+                : 'New York'
+              : lat > 18
+                ? 'Hà Nội'
+                : lat > 14
+                  ? 'Đà Nẵng'
+                  : 'TP.HCM';
+        const inferredDistrict = row.districtLabel ? String(row.districtLabel) : inferredCity;
 
         return {
           id: String(row.id || `be-trade-${idx + 1}`),
@@ -947,7 +1121,7 @@ export async function fetchC2CListings(
           skuId: String(row.targetId || `sku-${idx + 1}`),
           skuCode: String(target.skuId || `PM-TR-${idx + 1}`),
           countryCode: cc,
-          city: cc === 'UK' ? 'London' : cc === 'US' ? 'New York' : 'TP.HCM',
+          city: inferredCity,
           type: listingType,
           titleEn: title,
           titleVi: title,
@@ -957,9 +1131,9 @@ export async function fetchC2CListings(
           wantsVi: row.wantedNote ? String(row.wantedNote) : undefined,
           sellerName: fullName,
           sellerAvatar: initials || 'VR',
-          district: cc === 'UK' ? 'London' : cc === 'US' ? 'NYC' : 'TP.HCM',
-          latitude: Number(row.meetupLat || seller.defaultLat || 10.7725),
-          longitude: Number(row.meetupLng || seller.defaultLng || 106.698),
+          district: inferredDistrict,
+          latitude: lat,
+          longitude: lng,
           priceVnd: Math.round(Number(breakdown.VND || Number(row.basePriceUsd || 25) * 25862)),
           priceUsd: Number(breakdown.USD || row.basePriceUsd || 25),
           priceGbp: Number(breakdown.GBP || Number(row.basePriceUsd || 25) * 0.765),
@@ -1117,6 +1291,8 @@ export async function calculateTwoPersonFairMeet(params: {
     avatarCode: string;
     latitude: number;
     longitude: number;
+    city?: string;
+    countryCode?: RegionCode;
   };
   buyer: {
     name: string;
@@ -1124,11 +1300,85 @@ export async function calculateTwoPersonFairMeet(params: {
     avatarCode: string;
     latitude: number;
     longitude: number;
+    city?: string;
   };
   hub: SafeExchangeHub;
 }): Promise<FairMeetCalculation> {
   const { seller, buyer, hub } = params;
   const started = performance.now();
+  const pairDistanceMeters = haversineMeters(seller, buyer);
+  const pairDistanceKm = Number((pairDistanceMeters / 1000).toFixed(1));
+  const sellerHubMeters = haversineMeters(seller, hub);
+  const buyerHubMeters = haversineMeters(buyer, hub);
+  const sellerCityNorm = normalizeCityKey(seller.city || seller.publicDistrict);
+  const buyerCityNorm = normalizeCityKey(buyer.city || buyer.publicDistrict);
+  const cityMismatchWithDistance =
+    Boolean(sellerCityNorm && buyerCityNorm && sellerCityNorm !== buyerCityNorm) &&
+    pairDistanceMeters > 50_000;
+
+  const buildOutOfRegionResult = (
+    source: FairMeetCalculation['source'],
+    reason?: string,
+    maxDistKm = pairDistanceKm
+  ): FairMeetCalculation => {
+    const sKm = Number((Math.max(100, sellerHubMeters) / 1000).toFixed(1));
+    const bKm = Number((Math.max(100, buyerHubMeters) / 1000).toFixed(1));
+    return {
+      source,
+      privacyProtected: true,
+      outOfRegion: true,
+      outOfRegionReason:
+        reason ||
+        `Người mua (${buyer.publicDistrict}) và Người bán (${seller.publicDistrict}) cách nhau ${maxDistKm.toLocaleString()} km — khác thành phố/quốc gia, không thể hẹn gặp trực tiếp.`,
+      maxPairDistanceKm: maxDistKm,
+      sellerCity: seller.city || seller.publicDistrict,
+      buyerCity: buyer.city || buyer.publicDistrict,
+      computedInMs: Math.round(performance.now() - started),
+      bestCafe: {
+        id: hub.id,
+        name: hub.name,
+        brand: hub.name.split(' ')[0],
+        address: hub.address,
+        district: hub.district || hub.city,
+        city: hub.city,
+        countryCode: hub.countryCode,
+        latitude: hub.latitude,
+        longitude: hub.longitude,
+        rating: hub.rating,
+        googleMapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${hub.latitude},${hub.longitude}`,
+        fairnessMetrics: {
+          fairnessScore: 0,
+          meanDurationMin: 0,
+          maxDiffMin: 0,
+          stdDevMin: 0,
+        },
+      },
+      parties: [
+        {
+          role: 'SELLER',
+          participantId: 'seller',
+          participantName: seller.name,
+          publicDistrict: seller.publicDistrict,
+          avatarCode: seller.avatarCode,
+          durationSec: Math.round((sKm / 30) * 3600),
+          durationMin: Number(((sKm / 30) * 60).toFixed(1)),
+          distanceMeters: Math.round(sKm * 1000),
+          distanceKm: sKm,
+        },
+        {
+          role: 'BUYER',
+          participantId: 'buyer',
+          participantName: buyer.name,
+          publicDistrict: buyer.publicDistrict,
+          avatarCode: buyer.avatarCode,
+          durationSec: Math.round((bKm / 30) * 3600),
+          durationMin: Number(((bKm / 30) * 60).toFixed(1)),
+          distanceMeters: Math.round(bKm * 1000),
+          distanceKm: bKm,
+        },
+      ],
+    };
+  };
 
   // Privacy: Try Quân's backend POST /api/v1/fair-meet/calculate OR public OSRM Table API.
   // Never store or emit private origin lat/lng in FairMeetCalculation!
@@ -1139,14 +1389,42 @@ export async function calculateTwoPersonFairMeet(params: {
         method: 'POST',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
+          venueId: hub.backendId,
+          countryCode: seller.countryCode,
+          city: seller.city,
           participants: [
-            { id: 'seller', name: seller.name, latitude: seller.latitude, longitude: seller.longitude },
-            { id: 'buyer', name: buyer.name, latitude: buyer.latitude, longitude: buyer.longitude },
+            {
+              id: 'seller',
+              name: seller.name,
+              city: seller.city,
+              latitude: seller.latitude,
+              longitude: seller.longitude,
+            },
+            {
+              id: 'buyer',
+              name: buyer.name,
+              city: buyer.city,
+              latitude: buyer.latitude,
+              longitude: buyer.longitude,
+            },
           ],
         }),
       },
-      4500
+      12000
     );
+    if (res.status === 422) {
+      const errData = await res.json();
+      if (
+        errData?.code === 'FAIRMEET_OUT_OF_REGION' ||
+        errData?.code === 'FAIRMEET_NO_SAFE_HUB_IN_RADIUS'
+      ) {
+        return buildOutOfRegionResult(
+          'VIORIS_BACKEND',
+          String(errData.error || ''),
+          Number(errData.maxPairDistanceKm || pairDistanceKm)
+        );
+      }
+    }
     if (res.ok) {
       const data = await res.json();
       if (data?.success && !data?.backendOffline && data?.bestCafe) {
@@ -1162,6 +1440,10 @@ export async function calculateTwoPersonFairMeet(params: {
         return {
           source: 'VIORIS_BACKEND',
           privacyProtected: true,
+          outOfRegion: false,
+          maxPairDistanceKm: pairDistanceKm,
+          sellerCity: seller.city,
+          buyerCity: buyer.city,
           computedInMs: Number(data.computedInMs || Math.round(performance.now() - started)),
           bestCafe: {
             id: String(cafe.id),
@@ -1213,7 +1495,16 @@ export async function calculateTwoPersonFairMeet(params: {
       }
     }
   } catch {
-    // Fallback cleanly to OSRM Table API without storing origins
+    // Fallback cleanly to local radius check + OSRM Table API without storing origins
+  }
+
+  if (
+    pairDistanceMeters > OUT_OF_REGION_DISTANCE_METERS ||
+    sellerHubMeters > 70_000 ||
+    buyerHubMeters > 90_000 ||
+    cityMismatchWithDistance
+  ) {
+    return buildOutOfRegionResult('PRESET_STREET_CACHE');
   }
 
   try {
@@ -1395,88 +1686,108 @@ export async function bookFairMeetWithEscrowApi(params: {
             notes: `Fair-Meet escrow 30 CR (${listing.skuCode})`,
           }),
         },
-        5500
+        25000
       );
       const data = await res.json();
-      if (!data?.backendOffline) {
-        if (!res.ok) {
-          return {
-            ok: false,
-            fromBackend: true,
-            bookingId: '',
-            error: data?.error || `HTTP ${res.status}`,
-          };
-        }
-        const cafe = data.bestCafe;
-        const cafeLat = Number(cafe.latitude);
-        const cafeLng = Number(cafe.longitude);
-        const est = (data.travelEstimates || data.routes || []) as Array<Record<string, unknown>>;
-        const sEst = est[0] ?? {};
-        const bEst = est[1] ?? {};
-        const resolvedBalance = data.escrow?.buyerRemainingCredits ?? data.buyerNewBalance;
-
+      if (data?.backendOffline) {
         return {
-          ok: true,
-          fromBackend: true,
-          bookingId: String(data.booking?.id),
-          buyerNewBalance: resolvedBalance !== undefined ? Number(resolvedBalance) : undefined,
-          fairMeet: {
-            source: 'VIORIS_BACKEND',
-            privacyProtected: true,
-            computedInMs: 45,
-            bestCafe: {
-              id: String(cafe.id),
-              name: String(cafe.name),
-              brand: String(cafe.brand || 'Safe Hub'),
-              address: String(cafe.address || ''),
-              district: String(cafe.district || ''),
-              latitude: cafeLat,
-              longitude: cafeLng,
-              rating: Number(cafe.rating || 4.7),
-              googleMapsUrl:
-                cafe.googleMapsUrl
-                  ? String(cafe.googleMapsUrl)
-                  : `https://www.google.com/maps/dir/?api=1&destination=${cafeLat},${cafeLng}`,
-              fairnessMetrics: {
-                fairnessScore: Number(cafe.fairnessMetrics?.fairnessScore ?? 93),
-                meanDurationMin: Number(cafe.fairnessMetrics?.meanDurationMin ?? 8.5),
-                maxDiffMin: Number(cafe.fairnessMetrics?.maxDiffMin ?? 2.1),
-                stdDevMin: Number(cafe.fairnessMetrics?.stdDevMin ?? 1.05),
-              },
-            },
-            parties: [
-              {
-                role: 'SELLER',
-                participantId: 'seller',
-                participantName: seller.name,
-                publicDistrict: seller.publicDistrict,
-                avatarCode: seller.avatarCode,
-                durationSec: Number(sEst.durationSec || 450),
-                durationMin: Number(sEst.durationMin || 7.5),
-                distanceMeters: Number(sEst.distanceMeters || 2100),
-                distanceKm: Number(sEst.distanceKm || 2.1),
-              },
-              {
-                role: 'BUYER',
-                participantId: 'buyer',
-                participantName: buyer.name,
-                publicDistrict: buyer.publicDistrict,
-                avatarCode: buyer.avatarCode,
-                durationSec: Number(bEst.durationSec || 510),
-                durationMin: Number(bEst.durationMin || 8.5),
-                distanceMeters: Number(bEst.distanceMeters || 2400),
-                distanceKm: Number(bEst.distanceKm || 2.4),
-              },
-            ],
-          },
+          ok: false,
+          fromBackend: false,
+          bookingId: '',
+          error: 'Server đang khởi động hoặc ngoại tuyến. Không thể đặt lịch Escrow.',
         };
       }
-    } catch {
-      // Offline fallback below
+      if (!res.ok) {
+        return {
+          ok: false,
+          fromBackend: true,
+          bookingId: '',
+          error: data?.error || `HTTP ${res.status}`,
+        };
+      }
+      const cafe = data.bestCafe;
+      const cafeLat = Number(cafe.latitude);
+      const cafeLng = Number(cafe.longitude);
+      const est = (data.travelEstimates || data.routes || []) as Array<Record<string, unknown>>;
+      const sEst = est[0] ?? {};
+      const bEst = est[1] ?? {};
+      const resolvedBalance = data.escrow?.buyerRemainingCredits ?? data.buyerNewBalance;
+
+      return {
+        ok: true,
+        fromBackend: true,
+        bookingId: String(data.booking?.id),
+        buyerNewBalance: resolvedBalance !== undefined ? Number(resolvedBalance) : undefined,
+        fairMeet: {
+          source: 'VIORIS_BACKEND',
+          privacyProtected: true,
+          computedInMs: 45,
+          bestCafe: {
+            id: String(cafe.id),
+            name: String(cafe.name),
+            brand: String(cafe.brand || 'Safe Hub'),
+            address: String(cafe.address || ''),
+            district: String(cafe.district || ''),
+            latitude: cafeLat,
+            longitude: cafeLng,
+            rating: Number(cafe.rating || 4.7),
+            googleMapsUrl:
+              cafe.googleMapsUrl
+                ? String(cafe.googleMapsUrl)
+                : `https://www.google.com/maps/dir/?api=1&destination=${cafeLat},${cafeLng}`,
+            fairnessMetrics: {
+              fairnessScore: Number(cafe.fairnessMetrics?.fairnessScore ?? 93),
+              meanDurationMin: Number(cafe.fairnessMetrics?.meanDurationMin ?? 8.5),
+              maxDiffMin: Number(cafe.fairnessMetrics?.maxDiffMin ?? 2.1),
+              stdDevMin: Number(cafe.fairnessMetrics?.stdDevMin ?? 1.05),
+            },
+          },
+          parties: [
+            {
+              role: 'SELLER',
+              participantId: 'seller',
+              participantName: seller.name,
+              publicDistrict: seller.publicDistrict,
+              avatarCode: seller.avatarCode,
+              durationSec: Number(sEst.durationSec || 450),
+              durationMin: Number(sEst.durationMin || 7.5),
+              distanceMeters: Number(sEst.distanceMeters || 2100),
+              distanceKm: Number(sEst.distanceKm || 2.1),
+            },
+            {
+              role: 'BUYER',
+              participantId: 'buyer',
+              participantName: buyer.name,
+              publicDistrict: buyer.publicDistrict,
+              avatarCode: buyer.avatarCode,
+              durationSec: Number(bEst.durationSec || 510),
+              durationMin: Number(bEst.durationMin || 8.5),
+              distanceMeters: Number(bEst.distanceMeters || 2400),
+              distanceKm: Number(bEst.distanceKm || 2.4),
+            },
+          ],
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        bookingId: '',
+        error: formatApiError(err, 'Lỗi kết nối API Fair-Meet Book Meetup.'),
+      };
     }
   }
 
   const fairMeet = await calculateTwoPersonFairMeet({ seller, buyer, hub });
+  if (fairMeet.outOfRegion) {
+    return {
+      ok: false,
+      fromBackend: false,
+      bookingId: '',
+      error: fairMeet.outOfRegionReason || 'Khác khu vực, không thể đặt hẹn Fair-Meet.',
+      fairMeet,
+    };
+  }
   return {
     ok: true,
     fromBackend: false,
@@ -1490,13 +1801,14 @@ export async function confirmMeetupBookingApi(bookingId: string): Promise<{
   fromBackend: boolean;
   refundedEach: number;
   buyerBalance?: number;
+  error?: string;
 }> {
   if (bookingId && !bookingId.startsWith('local-')) {
     try {
       const res = await fetchWithTimeout(
         apiUrl(`/api/v1/fair-meet/bookings/${encodeURIComponent(bookingId)}/confirm`),
         { method: 'POST', headers: authHeaders() },
-        4500
+        25000
       );
       const data = await res.json();
       if (res.ok && data?.success && !data?.backendOffline) {
@@ -1507,8 +1819,19 @@ export async function confirmMeetupBookingApi(bookingId: string): Promise<{
           buyerBalance: data.buyerBalance !== undefined ? Number(data.buyerBalance) : undefined,
         };
       }
-    } catch {
-      // Fallback cleanly
+      return {
+        ok: false,
+        fromBackend: !data?.backendOffline,
+        refundedEach: 0,
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        refundedEach: 0,
+        error: formatApiError(err, 'Không thể xác nhận đã gặp trên server. Ví không thay đổi.'),
+      };
     }
   }
   return {
@@ -1526,6 +1849,7 @@ export async function reportMeetupNoShowApi(
   fromBackend: boolean;
   awardedCredits: number;
   presentUserBalance?: number;
+  error?: string;
 }> {
   if (bookingId && !bookingId.startsWith('local-')) {
     try {
@@ -1536,7 +1860,7 @@ export async function reportMeetupNoShowApi(
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({ absentParty }),
         },
-        4500
+        25000
       );
       const data = await res.json();
       if (res.ok && data?.success && !data?.backendOffline) {
@@ -1548,8 +1872,19 @@ export async function reportMeetupNoShowApi(
             data.presentUserBalance !== undefined ? Number(data.presentUserBalance) : undefined,
         };
       }
-    } catch {
-      // Fallback cleanly
+      return {
+        ok: false,
+        fromBackend: !data?.backendOffline,
+        awardedCredits: 0,
+        error: data?.error || `HTTP ${res.status}`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        awardedCredits: 0,
+        error: formatApiError(err, 'Không thể gửi báo bùng hẹn lên server.'),
+      };
     }
   }
   return {
@@ -1618,6 +1953,71 @@ export async function createPayOSTopupOrder(params: {
       orderCode,
       qrCode: `00020101021238570010A000000727012700069704220113VQRIOVIORIS0010208QRIBFTTA53037045406${amountVnd}5802VN62190815${desc}6304VIOR`,
     },
+  };
+}
+
+export async function confirmPayOSOrderApi(params: {
+  userId?: string;
+  orderCode: string | number;
+  fallbackCredits?: number;
+}): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  mode?: string;
+  duplicate?: boolean;
+  creditsAdded?: number;
+  newBalance?: number;
+  error?: string;
+}> {
+  const { userId, orderCode, fallbackCredits = 0 } = params;
+  if (userId && !userId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/wallet/payos/confirm'),
+        {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ orderCode }),
+        },
+        25000
+      );
+      const data = await res.json();
+      if (data?.backendOffline) {
+        return {
+          ok: false,
+          fromBackend: false,
+          error: 'Server đang khởi động hoặc ngoại tuyến. Chưa xác nhận nạp PayOS được.',
+        };
+      }
+      if (!res.ok || !data?.success) {
+        return {
+          ok: false,
+          fromBackend: true,
+          error: data?.message || data?.error || `HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: true,
+        fromBackend: true,
+        mode: data.mode ? String(data.mode) : undefined,
+        duplicate: Boolean(data.duplicate),
+        creditsAdded: Number(data.creditsAdded ?? 0),
+        newBalance: data.newBalance !== undefined ? Number(data.newBalance) : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: formatApiError(err, 'Lỗi kết nối API PayOS Confirm.'),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    fromBackend: false,
+    mode: 'OFFLINE_PREVIEW',
+    creditsAdded: fallbackCredits,
   };
 }
 
