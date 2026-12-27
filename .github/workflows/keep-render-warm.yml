@@ -18,11 +18,11 @@ jobs:
             exit 0
           fi
           CLEAN_URL="${BACKEND_URL%/}"
-          echo "🏓 Pinging ${CLEAN_URL}/api/v1/health ..."
-          HTTP_CODE=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 65 "${CLEAN_URL}/api/v1/health" || echo "000")
+          echo "🏓 Pinging ${CLEAN_URL}/api/v1/ping ..."
+          HTTP_CODE=$(curl -sS -o /tmp/ping.json -w "%{http_code}" --max-time 65 "${CLEAN_URL}/api/v1/ping" || echo "000")
           echo "HTTP Status: ${HTTP_CODE}"
-          cat /tmp/health.json || true
+          cat /tmp/ping.json || true
           if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
-            echo "❌ Render health ping returned HTTP ${HTTP_CODE}"
+            echo "❌ Render ping returned HTTP ${HTTP_CODE}"
             exit 1
           fi

@@ -10,6 +10,7 @@ import type {
   DropCatalogItem,
   EscrowTransactionEntry,
   FairMeetCalculation,
+  MeetupBookingRecord,
   PayOSOrderResult,
   QueuedSlotEntry,
   RegionCode,
@@ -92,7 +93,7 @@ function formatApiError(err: unknown, fallback = 'Backend unreachable'): string 
 
 export async function pingKeepWarmApi(): Promise<boolean> {
   try {
-    const res = await fetchWithTimeout(apiUrl('/api/v1/ping'), { method: 'GET' }, 7000);
+    const res = await fetchWithTimeout(apiUrl('/api/v1/ping'), { method: 'GET' }, 12000);
     if (!res.ok) return false;
     const data = await res.json();
     return Boolean(data?.ok || data?.success);
@@ -108,7 +109,7 @@ export async function checkBackendHealthApi(): Promise<{
   restockAlertsCreated?: number;
 }> {
   try {
-    const res = await fetchWithTimeout(apiUrl('/api/v1/health'), { headers: authHeaders() }, 8000);
+    const res = await fetchWithTimeout(apiUrl('/api/v1/health'), { headers: authHeaders() }, 15000);
     if (!res.ok) return { ok: false };
     const data = await res.json();
     if (!data?.success || data?.backendOffline) return { ok: false };
@@ -371,7 +372,7 @@ export async function fetchMeApi(): Promise<AuthSessionResponse | null> {
     const res = await fetchWithTimeout(
       apiUrl('/api/v1/auth/me'),
       { headers: authHeaders() },
-      10000
+      15000
     );
     if (!res.ok) {
       if (res.status === 401) setStoredJwt(null);
@@ -405,7 +406,7 @@ export async function demoLoginApi(params: {
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(params),
       },
-      4500
+      20000
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -427,7 +428,7 @@ export async function fetchWalletProfile(userId?: string): Promise<WalletProfile
     const res = await fetchWithTimeout(
       apiUrl(endpoint),
       { headers: authHeaders() },
-      3500
+      20000
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -670,8 +671,8 @@ export async function fetchLiveDropFeed(
 
   try {
     const [targetsRes, concertsRes] = await Promise.all([
-      fetchWithTimeout(apiUrl('/api/v1/popmart/targets'), { headers: authHeaders() }, 4000),
-      fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), { headers: authHeaders() }, 4000),
+      fetchWithTimeout(apiUrl('/api/v1/popmart/targets'), { headers: authHeaders() }, 18000),
+      fetchWithTimeout(apiUrl(`/api/v1/concerts?currency=${currency}`), { headers: authHeaders() }, 18000),
     ]);
 
     const targetsData = targetsRes.ok ? await targetsRes.json() : null;
@@ -733,12 +734,12 @@ export async function scanAllConcertsApi(currency: CurrencyCode = 'USD'): Promis
     await fetchWithTimeout(
       apiUrl('/api/v1/concerts/scan-all'),
       { method: 'POST', headers: authHeaders() },
-      6000
+      20000
     );
     const listRes = await fetchWithTimeout(
       apiUrl(`/api/v1/concerts?currency=${currency}`),
       { headers: authHeaders() },
-      4000
+      18000
     );
     if (!listRes.ok) throw new Error(`HTTP ${listRes.status}`);
     const listData = await listRes.json();
@@ -772,12 +773,12 @@ export async function fetchUserSmartQueuesApi(userId?: string): Promise<QueuedSl
   if (!userId || userId.startsWith('local-')) return null;
   try {
     const endpoint = getStoredJwt()
-      ? '/api/v1/queues/my?status=WAITING'
-      : `/api/v1/queues?userId=${encodeURIComponent(userId)}&status=WAITING`;
+      ? '/api/v1/queues/my'
+      : `/api/v1/queues?userId=${encodeURIComponent(userId)}`;
     const res = await fetchWithTimeout(
       apiUrl(endpoint),
       { headers: authHeaders() },
-      3500
+      20000
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -786,28 +787,36 @@ export async function fetchUserSmartQueuesApi(userId?: string): Promise<QueuedSl
     }
 
     const localBySku = new Map(CATALOG_50_SKUS.map((s) => [s.skuCode, s]));
-    return data.queues.map((q: Record<string, unknown>, idx: number) => {
-      const target = (q.target as Record<string, unknown> | undefined) ?? {};
-      const skuCode = String(target.skuId || `SKU-${idx + 1}`);
-      const matched = localBySku.get(skuCode);
-      const nameVi = String(target.name || matched?.nameVi || 'Collectible');
-      return {
-        queueId: String(q.id),
-        skuId: matched?.id || String(q.targetId),
-        targetBackendId: String(q.targetId),
-        skuCode,
-        nameVi,
-        nameEn: matched?.nameEn || nameVi,
-        stockLabel: matched?.stockLabel ?? (String(target.stockStatus) === 'IN_STOCK' ? 2 : 0),
-        profitVnd: matched?.profitVnd ?? 500000,
-        imageUrl: matched?.imageUrl || inferImageFromTarget(String(target.category || ''), nameVi),
-        rank: Number(q.position || idx + 1),
-        stakedCredits: Number(q.creditsStaked || 30),
-        status: q.checkoutUrl ? 'CART_CAPTURED' : 'TRACKING',
-        capturedCartUrl: q.checkoutUrl ? String(q.checkoutUrl) : null,
-        joinedAtIso: String(q.joinedAt || new Date().toISOString()),
-      };
-    });
+    return data.queues
+      .filter((q: Record<string, unknown>) => {
+        const st = String(q.status || 'WAITING').toUpperCase();
+        return st === 'WAITING' || st === 'MATCHED';
+      })
+      .map((q: Record<string, unknown>, idx: number) => {
+        const target = (q.target as Record<string, unknown> | undefined) ?? {};
+        const skuCode = String(target.skuId || `SKU-${idx + 1}`);
+        const matched = localBySku.get(skuCode);
+        const nameVi = String(target.name || matched?.nameVi || 'Collectible');
+        const st = String(q.status || 'WAITING').toUpperCase();
+        const isMatchedPaid = st === 'MATCHED';
+        return {
+          queueId: String(q.id),
+          skuId: matched?.id || String(q.targetId),
+          targetBackendId: String(q.targetId),
+          skuCode,
+          nameVi,
+          nameEn: matched?.nameEn || nameVi,
+          stockLabel: matched?.stockLabel ?? (String(target.stockStatus) === 'IN_STOCK' ? 2 : 0),
+          profitVnd: matched?.profitVnd ?? 500000,
+          imageUrl: matched?.imageUrl || inferImageFromTarget(String(target.category || ''), nameVi),
+          rank: Number(q.position || idx + 1),
+          stakedCredits: Number(q.creditsStaked || 30),
+          status: q.checkoutUrl || isMatchedPaid ? 'CART_CAPTURED' : 'TRACKING',
+          capturedCartUrl: q.checkoutUrl ? String(q.checkoutUrl) : null,
+          paidByBackend: isMatchedPaid,
+          joinedAtIso: String(q.joinedAt || new Date().toISOString()),
+        };
+      });
   } catch {
     return null;
   }
@@ -1011,7 +1020,7 @@ export async function fetchPartnerVenues(
     const res = await fetchWithTimeout(
       apiUrl(`/api/v1/fair-meet/venues${query}`),
       { headers: authHeaders() },
-      3500
+      18000
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -1068,7 +1077,7 @@ export async function fetchC2CListings(
     const res = await fetchWithTimeout(
       apiUrl(`/api/v1/trades?currency=${currency}`),
       { headers: authHeaders() },
-      3500
+      18000
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
@@ -1892,6 +1901,61 @@ export async function reportMeetupNoShowApi(
     fromBackend: false,
     awardedCredits: 45,
   };
+}
+
+export async function fetchUserMeetupBookingsApi(
+  userId?: string
+): Promise<MeetupBookingRecord[] | null> {
+  if (!userId || userId.startsWith('local-') || !getStoredJwt()) return null;
+  try {
+    const res = await fetchWithTimeout(
+      apiUrl('/api/v1/fair-meet/bookings/my'),
+      { headers: authHeaders() },
+      20000
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.success || data?.backendOffline || !Array.isArray(data?.bookings)) {
+      return null;
+    }
+
+    return data.bookings.map((b: Record<string, unknown>, idx: number) => {
+      const venue = (b.venue as Record<string, unknown> | undefined) ?? {};
+      const listing = (b.listing as Record<string, unknown> | undefined) ?? {};
+      const rawStatus = String(b.escrowStatus || 'LOCKED_BOTH').toUpperCase();
+      const escrowStatus: MeetupBookingRecord['escrowStatus'] =
+        rawStatus === 'COMPLETED_RELEASED'
+          ? 'COMPLETED_RELEASED'
+          : rawStatus === 'NO_SHOW_FORFEITED'
+            ? 'NO_SHOW_FORFEITED'
+            : 'LOCKED_BOTH';
+      const lat = Number(venue.latitude || 10.7731);
+      const lng = Number(venue.longitude || 106.7011);
+      return {
+        id: String(b.id || `bk-${idx + 1}`),
+        fromBackend: true,
+        listingId: String(b.listingId || listing.id || ''),
+        listingTitle: String(listing.title || b.notes || 'Fair-Meet Collectible Meetup'),
+        skuCode: 'C2C-ESCROW',
+        escrowStatus,
+        depositCreditsEach: Number(b.depositCreditsEach || 30),
+        venueName: String(venue.name || 'Safe Exchange Hub'),
+        venueDistrict: String(venue.district || venue.city || 'District 1'),
+        venueAddress: String(venue.address || ''),
+        venueLat: lat,
+        venueLng: lng,
+        googleMapsUrl:
+          b.googleMapsUrl
+            ? String(b.googleMapsUrl)
+            : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
+        fairnessScore: Number(b.fairnessScore || 92),
+        scheduledAt: String(b.scheduledAt || b.createdAt || new Date().toISOString()),
+        parties: [],
+      };
+    });
+  } catch {
+    return null;
+  }
 }
 
 /* ============================================================================

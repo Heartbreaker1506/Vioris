@@ -98,6 +98,7 @@ export interface QueuedSlotEntry {
   stakedCredits: number;
   status: 'TRACKING' | 'CART_CAPTURED';
   capturedCartUrl?: string | null;
+  paidByBackend?: boolean;
   joinedAtIso: string;
 }
 
@@ -110,6 +111,7 @@ export interface EscrowTransactionEntry {
     | 'MEETUP_ESCROW_LOCK'
     | 'MEETUP_ESCROW_RELEASE'
     | 'MEETUP_ESCROW_FORFEIT'
+    | 'CART_CAPTURE_PAYMENT'
     | 'STAKE_QUEUE'
     | 'FAIR_MEET_BOOST'
     | 'REFUND'

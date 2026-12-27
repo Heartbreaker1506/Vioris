@@ -30,11 +30,11 @@
     "logoutBtn": "Sign Out"
   },
   "scanner": {
-    "status": "LIVE SCANNER: PopMart · Ticketbox · Melon",
+    "status": "LIVE SCANNER: PopMart · TB · Melon · TM · AXS",
     "sourceLive": "LIVE API",
     "sourceWaking": "WAKING SERVER...",
     "sourceSnapshot": "OFFLINE",
-    "scanConcertsBtn": "Scan Ticketbox · Melon",
+    "scanConcertsBtn": "Scan TB · Melon · TM · AXS",
     "scanningConcerts": "Scanning concerts...",
     "scanConcertsDone": "Synced {{count}} live concert drops"
   },
@@ -112,6 +112,7 @@
     "payWithCreditsBtn": "Pay Captured Cart (-{{cost}} CR)",
     "payingCartBtn": "Confirming Cloud DB (-{{cost}} CR)...",
     "cartPayFailed": "Could not deduct credits on server. Please retry.",
+    "slotCancelFailed": "Server did not confirm slot cancellation. Retry shortly.",
     "cartPaidBadge": "Cart Paid · +Order Logged",
     "cycleEyebrow": "RESTOCK MONITOR CYCLE",
     "cycleLabel": "Next expected restock: {{minutes}} min left",

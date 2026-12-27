@@ -30,11 +30,11 @@
     "logoutBtn": "Đăng xuất"
   },
   "scanner": {
-    "status": "LIVE SCANNER: PopMart · Ticketbox · Melon",
+    "status": "LIVE SCANNER: PopMart · TB · Melon · TM · AXS",
     "sourceLive": "LIVE API",
     "sourceWaking": "ĐANG ĐÁNH THỨC...",
     "sourceSnapshot": "OFFLINE",
-    "scanConcertsBtn": "Quét Ticketbox · Melon",
+    "scanConcertsBtn": "Quét TB · Melon · TM · AXS",
     "scanningConcerts": "Đang quét vé...",
     "scanConcertsDone": "Đã đồng bộ {{count}} vé concert"
   },
@@ -112,6 +112,7 @@
     "payWithCreditsBtn": "Thanh Toán Giỏ (-{{cost}} CR)",
     "payingCartBtn": "Đang trừ ví Cloud DB (-{{cost}} CR)...",
     "cartPayFailed": "Server chưa xác nhận trừ Credits. Hãy thử lại.",
+    "slotCancelFailed": "Server chưa xác nhận hủy slot. Vui lòng thử lại.",
     "cartPaidBadge": "Đã chốt giỏ thành công",
     "cycleEyebrow": "CHU KỲ QUÉT KHO TỰ ĐỘNG",
     "cycleLabel": "Đợt nhả kho tiếp theo dự kiến: {{minutes}} phút nữa",

@@ -28,6 +28,7 @@ import {
   fetchLiveDropFeed,
   fetchMeApi,
   fetchPartnerVenues,
+  fetchUserMeetupBookingsApi,
   fetchUserSmartQueuesApi,
   fetchWalletProfile,
   joinSmartQueueApi,
@@ -267,9 +268,10 @@ export function App() {
       }
 
       if (!userId.startsWith('local-')) {
-        const [remoteWallet, remoteQueues] = await Promise.all([
+        const [remoteWallet, remoteQueues, remoteBookings] = await Promise.all([
           fetchWalletProfile(userId),
           fetchUserSmartQueuesApi(userId),
+          fetchUserMeetupBookingsApi(userId),
         ]);
         if (remoteWallet) {
           setWalletProfile(remoteWallet);
@@ -278,6 +280,20 @@ export function App() {
         if (remoteQueues) {
           setQueuedSlots(remoteQueues);
           setActiveSlotSkuId(remoteQueues[0]?.skuId ?? '');
+          const backendPaidIds = remoteQueues
+            .filter((q) => q.paidByBackend)
+            .map((q) => q.skuId);
+          if (backendPaidIds.length > 0) {
+            setPaidSkuIds((prev) => Array.from(new Set([...prev, ...backendPaidIds])));
+          }
+        }
+        if (remoteBookings) {
+          setBookings(remoteBookings);
+          setRequestedC2cIds(
+            remoteBookings
+              .filter((b) => b.escrowStatus === 'LOCKED_BOTH' && b.listingId)
+              .map((b) => b.listingId)
+          );
         }
       }
     }
@@ -518,13 +534,15 @@ export function App() {
     return { ok: true, slot: newEntry };
   };
 
-  const handleCancelSlot = async (skuId: string) => {
+  const handleCancelSlot = async (
+    skuId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
     const slot = queuedSlots.find((s) => s.skuId === skuId);
-    if (!slot) return;
+    if (!slot) return { ok: false, error: 'Slot not found' };
 
     const cancelRes = await cancelSmartQueueApi(slot.queueId);
     if (!cancelRes.ok) {
-      return;
+      return { ok: false, error: cancelRes.error || t('queue.slotCancelFailed') };
     }
     const refund = cancelRes.refundedCredits ?? slot.stakedCredits ?? 30;
     const nextBalance =
@@ -552,6 +570,7 @@ export function App() {
       },
       ...prev,
     ]);
+    return { ok: true };
   };
 
   const handleSimulateCartCapture = (skuId: string) => {
@@ -857,10 +876,26 @@ export function App() {
 
   const handleRefreshWallet = async (): Promise<WalletProfile | null> => {
     if (!walletProfile.userId || walletProfile.userId.startsWith('local-')) return null;
-    const remoteWallet = await fetchWalletProfile(walletProfile.userId);
+    const [remoteWallet, remoteQueues, remoteBookings] = await Promise.all([
+      fetchWalletProfile(walletProfile.userId),
+      fetchUserSmartQueuesApi(walletProfile.userId),
+      fetchUserMeetupBookingsApi(walletProfile.userId),
+    ]);
     if (remoteWallet) {
       setWalletProfile(remoteWallet);
       setTransactions(remoteWallet.transactions);
+    }
+    if (remoteQueues) {
+      setQueuedSlots(remoteQueues);
+      const backendPaidIds = remoteQueues
+        .filter((q) => q.paidByBackend)
+        .map((q) => q.skuId);
+      if (backendPaidIds.length > 0) {
+        setPaidSkuIds((prev) => Array.from(new Set([...prev, ...backendPaidIds])));
+      }
+    }
+    if (remoteBookings) {
+      setBookings(remoteBookings);
     }
     return remoteWallet;
   };

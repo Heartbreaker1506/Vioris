@@ -28,7 +28,7 @@ interface SmartQueueTabProps {
     skuId: string,
     creditCost: number
   ) => Promise<{ ok: boolean; error?: string }>;
-  onCancelSlot: (skuId: string) => Promise<void>;
+  onCancelSlot: (skuId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const TOTAL_QUEUE_SLOTS = 10;
@@ -369,9 +369,13 @@ export const SmartQueueTab: React.FC<SmartQueueTabProps> = ({
                         disabled={cancellingSkuId === slot.skuId}
                         onClick={async () => {
                           void triggerLightTap();
+                          setCartError(null);
                           setCancellingSkuId(slot.skuId);
-                          await onCancelSlot(slot.skuId);
+                          const res = await onCancelSlot(slot.skuId);
                           setCancellingSkuId(null);
+                          if (!res.ok) {
+                            setCartError(res.error || t('queue.slotCancelFailed'));
+                          }
                         }}
                         className="flex min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-[7px] border border-red-500/40 bg-red-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-red-300 hover:bg-red-500/20"
                       >
