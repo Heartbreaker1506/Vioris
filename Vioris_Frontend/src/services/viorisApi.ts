@@ -16,6 +16,7 @@ import type {
   RegionCode,
   SafeExchangeHub,
   ServerWakeState,
+  TopupPackageId,
   WalletProfile,
 } from '../types/vioris';
 
@@ -490,6 +491,29 @@ function inferImageFromTarget(category: string, name: string): string {
   return './images/labubu-macaron.jpg';
 }
 
+function resolveBackendImageUrl(
+  candidates: unknown[],
+  category: string,
+  name: string,
+  fallbackLocal?: string
+): string {
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('./') || trimmed.startsWith('data:image/')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('//')) {
+      return `https:${trimmed}`;
+    }
+    if (trimmed.startsWith('/images/')) {
+      return `.${trimmed}`;
+    }
+  }
+  return fallbackLocal || inferImageFromTarget(category, name);
+}
+
 const OFFLINE_INTL_CONCERT_EXTRAS: DropCatalogItem[] = [
   {
     id: 'sku-concert-aespa-gb',
@@ -618,6 +642,9 @@ function mapBackendTargetRow(
     queues.find((q) => q.checkoutUrl)?.checkoutUrl ||
     alerts.find((a) => a.checkoutUrl)?.checkoutUrl ||
     null;
+  const rawProductUrl = [row.productUrl, row.directUrl, row.targetUrl, row.url].find(
+    (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim())
+  );
 
   return {
     id: matched?.id || String(row.id || `sku-be-${idx + 1}`),
@@ -648,7 +675,13 @@ function mapBackendTargetRow(
         : retailVnd > 0
           ? Math.round(((resaleVnd - retailVnd) / retailVnd) * 100)
           : 0,
-    imageUrl: inferImageFromTarget(rawCat || platform, nameVi),
+    imageUrl: resolveBackendImageUrl(
+      [row.imageUrl, row.image, row.thumbnailUrl, row.coverUrl, row.imgUrl],
+      rawCat || platform,
+      nameVi,
+      matched?.imageUrl
+    ),
+    productUrl: rawProductUrl ? String(rawProductUrl).trim() : null,
     status: isLive ? 'LIVE_DROP' : matched?.status || 'UPCOMING_DROP',
     countdownSec: isLive ? 0 : matched?.countdownSec || 900 + idx * 120,
     stockLabel: isLive ? Math.max(1, availableBoxes || matched?.stockLabel || 2) : 0,
@@ -808,7 +841,12 @@ export async function fetchUserSmartQueuesApi(userId?: string): Promise<QueuedSl
           nameEn: matched?.nameEn || nameVi,
           stockLabel: matched?.stockLabel ?? (String(target.stockStatus) === 'IN_STOCK' ? 2 : 0),
           profitVnd: matched?.profitVnd ?? 500000,
-          imageUrl: matched?.imageUrl || inferImageFromTarget(String(target.category || ''), nameVi),
+          imageUrl: resolveBackendImageUrl(
+            [target.imageUrl, target.image, target.thumbnailUrl],
+            String(target.category || ''),
+            nameVi,
+            matched?.imageUrl
+          ),
           rank: Number(q.position || idx + 1),
           stakedCredits: Number(q.creditsStaked || 30),
           status: q.checkoutUrl || isMatchedPaid ? 'CART_CAPTURED' : 'TRACKING',
@@ -1147,7 +1185,11 @@ export async function fetchC2CListings(
           priceUsd: Number(breakdown.USD || row.basePriceUsd || 25),
           priceGbp: Number(breakdown.GBP || Number(row.basePriceUsd || 25) * 0.765),
           condition: String(row.condition || 'SEALED'),
-          imageUrl: inferImageFromTarget(String(target.category || ''), title),
+          imageUrl: resolveBackendImageUrl(
+            [row.imageUrl, target.imageUrl, target.image],
+            String(target.category || ''),
+            title
+          ),
           verified: true,
         };
       }
@@ -1692,7 +1734,7 @@ export async function bookFairMeetWithEscrowApi(params: {
             buyerLocation: { lat: buyer.latitude, lng: buyer.longitude },
             sellerLocation: { lat: seller.latitude, lng: seller.longitude },
             scheduledAt,
-            notes: `Fair-Meet escrow 30 CR (${listing.skuCode})`,
+            notes: `Fair-Meet escrow 50 CR (${listing.skuCode})`,
           }),
         },
         25000
@@ -1824,7 +1866,7 @@ export async function confirmMeetupBookingApi(bookingId: string): Promise<{
         return {
           ok: true,
           fromBackend: true,
-          refundedEach: Number(data.refundedEach || 30),
+          refundedEach: Number(data.refundedEach || 50),
           buyerBalance: data.buyerBalance !== undefined ? Number(data.buyerBalance) : undefined,
         };
       }
@@ -1846,7 +1888,7 @@ export async function confirmMeetupBookingApi(bookingId: string): Promise<{
   return {
     ok: true,
     fromBackend: false,
-    refundedEach: 30,
+    refundedEach: 50,
   };
 }
 
@@ -1876,7 +1918,7 @@ export async function reportMeetupNoShowApi(
         return {
           ok: true,
           fromBackend: true,
-          awardedCredits: Number(data.presentUserAwardedCredits || 45),
+          awardedCredits: Number(data.presentUserAwardedCredits || 75),
           presentUserBalance:
             data.presentUserBalance !== undefined ? Number(data.presentUserBalance) : undefined,
         };
@@ -1899,7 +1941,7 @@ export async function reportMeetupNoShowApi(
   return {
     ok: true,
     fromBackend: false,
-    awardedCredits: 45,
+    awardedCredits: 75,
   };
 }
 
@@ -1938,7 +1980,7 @@ export async function fetchUserMeetupBookingsApi(
         listingTitle: String(listing.title || b.notes || 'Fair-Meet Collectible Meetup'),
         skuCode: 'C2C-ESCROW',
         escrowStatus,
-        depositCreditsEach: Number(b.depositCreditsEach || 30),
+        depositCreditsEach: Number(b.depositCreditsEach || 50),
         venueName: String(venue.name || 'Safe Exchange Hub'),
         venueDistrict: String(venue.district || venue.city || 'District 1'),
         venueAddress: String(venue.address || ''),
@@ -1959,16 +2001,65 @@ export async function fetchUserMeetupBookingsApi(
 }
 
 /* ============================================================================
- * 6. PayOS VietQR & Stripe Global Topup (POST /wallet/payos/create, /stripe/create+confirm)
+ * 6. Unified Topup Packages (PayOS VietQR VN + Gumroad Global License Redeem)
  * ============================================================================ */
+
+export interface TopupPackageSpec {
+  packageId: TopupPackageId;
+  name: string;
+  credits: number;
+  bonusLabel: string | null;
+  vnd: number;
+  usd: number;
+  gbp: number;
+  gumroadUrl: string;
+  gumroadProductId: string;
+}
+
+export const VIORIS_TOPUP_PACKAGES: readonly TopupPackageSpec[] = [
+  {
+    packageId: 'PACK_STARTER',
+    name: 'Starter',
+    credits: 100,
+    bonusLabel: null,
+    vnd: 255000,
+    usd: 9.99,
+    gbp: 7.99,
+    gumroadUrl: 'https://huychau.gumroad.com/l/vioris-starter?wanted=true',
+    gumroadProductId: 'ivD4_2aBgsu-K2xfStEBpw==',
+  },
+  {
+    packageId: 'PACK_HUNTER',
+    name: 'Hunter',
+    credits: 240,
+    bonusLabel: '+20%',
+    vnd: 510000,
+    usd: 19.99,
+    gbp: 15.99,
+    gumroadUrl: 'https://huychau.gumroad.com/l/vioris-hunter?wanted=true',
+    gumroadProductId: 'tOkVVQcnKybP_91RKNK6Hg==',
+  },
+  {
+    packageId: 'PACK_VIP',
+    name: 'VIP',
+    credits: 550,
+    bonusLabel: '+37%',
+    vnd: 1020000,
+    usd: 39.99,
+    gbp: 31.99,
+    gumroadUrl: 'https://huychau.gumroad.com/l/vioris-vip?wanted=true',
+    gumroadProductId: '92m73laoWxXI7pMnf6Lpbg==',
+  },
+];
 
 export async function createPayOSTopupOrder(params: {
   userId?: string;
+  packageId?: TopupPackageId;
   amountVnd: number;
   credits: number;
   description?: string;
 }): Promise<PayOSOrderResult> {
-  const { userId, amountVnd, credits, description } = params;
+  const { userId, packageId, amountVnd, credits, description } = params;
   if (userId && !userId.startsWith('local-')) {
     try {
       const res = await fetchWithTimeout(
@@ -1978,6 +2069,7 @@ export async function createPayOSTopupOrder(params: {
           headers: authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             userId,
+            packageId,
             amountVnd,
             credits,
             description: description || `VIORIS ${credits} CR`,
@@ -1985,7 +2077,7 @@ export async function createPayOSTopupOrder(params: {
             cancelUrl: `${window.location.origin}${window.location.pathname}?tab=wallet&payos=cancel`,
           }),
         },
-        12000
+        15000
       );
       if (res.ok) {
         const data = await res.json();
@@ -2082,6 +2174,99 @@ export async function confirmPayOSOrderApi(params: {
     fromBackend: false,
     mode: 'OFFLINE_PREVIEW',
     creditsAdded: fallbackCredits,
+  };
+}
+
+const offlineRedeemedGumroadKeys = new Set<string>();
+
+export async function redeemGumroadLicenseApi(params: {
+  userId?: string;
+  licenseKey: string;
+  packageId: TopupPackageId;
+  fallbackCredits?: number;
+}): Promise<{
+  ok: boolean;
+  fromBackend: boolean;
+  duplicate?: boolean;
+  packageId?: TopupPackageId;
+  creditsAdded?: number;
+  newBalance?: number;
+  error?: string;
+}> {
+  const cleanedKey = params.licenseKey.trim();
+  if (!cleanedKey) {
+    return {
+      ok: false,
+      fromBackend: false,
+      error: 'Vui lòng nhập Gumroad License Key.',
+    };
+  }
+
+  const pkg = VIORIS_TOPUP_PACKAGES.find((p) => p.packageId === params.packageId);
+  const resolvedCredits = pkg?.credits ?? params.fallbackCredits ?? 100;
+
+  if (params.userId && !params.userId.startsWith('local-')) {
+    try {
+      const res = await fetchWithTimeout(
+        apiUrl('/api/v1/wallet/gumroad/redeem'),
+        {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            licenseKey: cleanedKey,
+            packageId: params.packageId,
+          }),
+        },
+        25000
+      );
+      const data = await res.json();
+      if (data?.backendOffline) {
+        return {
+          ok: false,
+          fromBackend: false,
+          error: 'Server đang khởi động hoặc ngoại tuyến. Chưa thể xác thực Gumroad License Key.',
+        };
+      }
+      if (!res.ok || !data?.success) {
+        return {
+          ok: false,
+          fromBackend: true,
+          error: data?.message || data?.error || `HTTP ${res.status}`,
+        };
+      }
+      return {
+        ok: true,
+        fromBackend: true,
+        duplicate: Boolean(data.duplicate),
+        packageId: (data.packageId as TopupPackageId) || params.packageId,
+        creditsAdded: Number(data.creditsAdded ?? resolvedCredits),
+        newBalance: data.newBalance !== undefined ? Number(data.newBalance) : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        fromBackend: true,
+        error: formatApiError(err, 'Lỗi kết nối API Gumroad Redeem.'),
+      };
+    }
+  }
+
+  const normalizedOfflineKey = cleanedKey.toUpperCase();
+  if (offlineRedeemedGumroadKeys.has(normalizedOfflineKey)) {
+    return {
+      ok: false,
+      fromBackend: false,
+      duplicate: true,
+      error: 'License Key này đã được sử dụng trong phiên QA Offline.',
+    };
+  }
+  offlineRedeemedGumroadKeys.add(normalizedOfflineKey);
+
+  return {
+    ok: true,
+    fromBackend: false,
+    packageId: params.packageId,
+    creditsAdded: resolvedCredits,
   };
 }
 

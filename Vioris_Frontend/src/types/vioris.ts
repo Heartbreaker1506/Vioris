@@ -5,6 +5,7 @@ export type CurrencyCode = 'USD' | 'GBP' | 'VND';
 export type DropCategory = 'ALL' | 'ART_TOYS' | 'CONCERT_TICKETS';
 export type DropStatusFilter = 'ALL' | 'LIVE_DROP' | 'UPCOMING_DROP';
 export type DemoPreset = 'BUYER_VN' | 'SELLER_VN' | 'BUYER_US' | 'SELLER_UK';
+export type TopupPackageId = 'PACK_STARTER' | 'PACK_HUNTER' | 'PACK_VIP';
 
 export interface DropCatalogItem {
   id: string;
@@ -23,6 +24,7 @@ export interface DropCatalogItem {
   profitVnd: number;
   roiPct: number;
   imageUrl: string;
+  productUrl?: string | null;
   status: 'LIVE_DROP' | 'UPCOMING_DROP';
   countdownSec: number;
   stockLabel: number;
@@ -107,6 +109,7 @@ export interface EscrowTransactionEntry {
   type:
     | 'TOPUP'
     | 'PAYOS_TOPUP'
+    | 'GUMROAD_TOPUP'
     | 'STRIPE_TOPUP'
     | 'MEETUP_ESCROW_LOCK'
     | 'MEETUP_ESCROW_RELEASE'

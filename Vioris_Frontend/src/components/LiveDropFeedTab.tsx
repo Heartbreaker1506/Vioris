@@ -369,6 +369,13 @@ export const LiveDropFeedTab: React.FC<LiveDropFeedTabProps> = ({
                     <img
                       src={item.imageUrl}
                       alt={title}
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = './images/labubu-macaron.jpg';
+                        }
+                      }}
                       className="vioris-cover-img aspect-square h-full w-full object-cover"
                     />
                   </div>

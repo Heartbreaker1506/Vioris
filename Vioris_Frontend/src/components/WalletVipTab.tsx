@@ -23,11 +23,12 @@ import {
 } from 'lucide-react';
 import {
   confirmPayOSOrderApi,
-  createGlobalStripeCheckoutApi,
   createPayOSTopupOrder,
   getConfiguredApiBase,
+  redeemGumroadLicenseApi,
   setConfiguredApiBase,
   triggerTestRestockAlertApi,
+  VIORIS_TOPUP_PACKAGES,
 } from '../services/viorisApi';
 import type {
   DemoPreset,
@@ -35,6 +36,7 @@ import type {
   PayOSOrderResult,
   RegionCode,
   ServerWakeState,
+  TopupPackageId,
   WalletProfile,
 } from '../types/vioris';
 import { triggerCheckoutImpact, triggerLightTap } from '../utils/haptics';
@@ -54,6 +56,13 @@ interface WalletVipTabProps {
     duplicate?: boolean;
     mode?: string;
   }) => void;
+  onGumroadRedeemed?: (payload: {
+    creditsAdded: number;
+    newBalance?: number;
+    packageId: TopupPackageId;
+    licenseKey: string;
+    duplicate?: boolean;
+  }) => void;
   onLogout: () => void;
   onActivateVip: () => boolean;
   onTrigger2AmAlarm: () => void;
@@ -65,12 +74,6 @@ const DEMO_PROFILE_OPTIONS: Array<{ preset: DemoPreset; label: string }> = [
   { preset: 'BUYER_US', label: 'Alex · US' },
   { preset: 'SELLER_UK', label: 'Oliver · UK' },
 ];
-
-const CREDIT_PACKS = [
-  { credits: 100, vnd: 100000, usd: 3.99, gbp: 3.1 },
-  { credits: 300, vnd: 270000, usd: 10.99, gbp: 8.5 },
-  { credits: 650, vnd: 520000, usd: 20.99, gbp: 16.2 },
-] as const;
 
 /**
  * Deterministic visual QR SVG seeded from EMVCo PayOS qrCode payload.
@@ -149,34 +152,35 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
   onDemoLogin,
   onRefreshWallet,
   onPayOSConfirmed,
+  onGumroadRedeemed,
   onLogout,
   onActivateVip,
   onTrigger2AmAlarm,
 }) => {
   const { t, i18n } = useTranslation();
-  const [gateway, setGateway] = useState<'payos' | 'stripe'>(
-    region === 'VN' ? 'payos' : 'stripe'
+  const [gateway, setGateway] = useState<'payos' | 'gumroad'>(
+    region === 'VN' ? 'payos' : 'gumroad'
   );
   const [selectedPackIdx, setSelectedPackIdx] = useState<number>(1);
   const [isCreatingQr, setIsCreatingQr] = useState<boolean>(false);
   const [isConfirmingPayos, setIsConfirmingPayos] = useState<boolean>(false);
-  const [isCreatingStripe, setIsCreatingStripe] = useState<boolean>(false);
+  const [licenseKeyInput, setLicenseKeyInput] = useState<string>('');
+  const [isRedeemingGumroad, setIsRedeemingGumroad] = useState<boolean>(false);
   const [isRefreshingWallet, setIsRefreshingWallet] = useState<boolean>(false);
   const [isSwitchingDemo, setIsSwitchingDemo] = useState<boolean>(false);
   const [payosOrder, setPayosOrder] = useState<PayOSOrderResult | null>(null);
-  const [stripeCheckoutUrl, setStripeCheckoutUrl] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [qaDrawerOpen, setQaDrawerOpen] = useState<boolean>(false);
   const [apiInput, setApiInput] = useState<string>(() => getConfiguredApiBase());
 
   useEffect(() => {
-    setGateway(region === 'VN' ? 'payos' : 'stripe');
+    setGateway(region === 'VN' ? 'payos' : 'gumroad');
   }, [region]);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    if (q.get('stripe') === 'success' || q.get('payos') === 'success') {
+    if (q.get('payos') === 'success') {
       setStatusToast(
         i18n.language === 'vi'
           ? 'Đã quay về từ cổng thanh toán · Đang đồng bộ số dư từ Webhook...'
@@ -188,7 +192,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const pack = CREDIT_PACKS[selectedPackIdx] ?? CREDIT_PACKS[1];
+  const pack = VIORIS_TOPUP_PACKAGES[selectedPackIdx] ?? VIORIS_TOPUP_PACKAGES[1];
   const isVi = i18n.language === 'vi';
   const isVip = wallet.tier === 'VIP' || wallet.tier === 'PRO';
 
@@ -231,6 +235,7 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
     try {
       const res = await createPayOSTopupOrder({
         userId: wallet.source === 'VIORIS_BACKEND' ? wallet.userId : undefined,
+        packageId: pack.packageId,
         amountVnd: pack.vnd,
         credits: pack.credits,
         description: `VIORIS ${pack.credits} CR`,
@@ -295,33 +300,63 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
     }
   };
 
-  const handleStripeCheckout = async () => {
-    setIsCreatingStripe(true);
-    setStripeCheckoutUrl(null);
+  const handleRedeemGumroad = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isRedeemingGumroad) return;
+    const cleanedKey = licenseKeyInput.trim();
+    if (!cleanedKey) {
+      showError(t('wallet.redeemMissingKey'));
+      return;
+    }
+
+    setIsRedeemingGumroad(true);
     await triggerCheckoutImpact();
     try {
-      const currency: 'USD' | 'GBP' = region === 'UK' ? 'GBP' : 'USD';
-      const res = await createGlobalStripeCheckoutApi({
-        credits: pack.credits,
-        currency,
+      const res = await redeemGumroadLicenseApi({
+        userId: wallet.userId,
+        licenseKey: cleanedKey,
+        packageId: pack.packageId,
+        fallbackCredits: pack.credits,
       });
-      if (!res.ok || !res.checkoutUrl) {
-        showError(res.error || 'Cannot initialize Stripe Checkout');
+
+      if (!res.ok) {
+        showError(res.error || 'Không thể xác thực Gumroad License Key.');
         return;
       }
-      setStripeCheckoutUrl(res.checkoutUrl);
-      window.open(res.checkoutUrl, '_blank', 'noopener,noreferrer');
-      showToast(
-        isVi
-          ? `Đã mở Stripe Checkout (${currency}). Thanh toán xong bấm Làm mới để cập nhật số dư từ Webhook.`
-          : `Stripe Checkout opened (${currency}). After paying, click Refresh Balance.`
-      );
+
+      const added = res.creditsAdded ?? pack.credits;
+      onGumroadRedeemed?.({
+        creditsAdded: added,
+        newBalance: res.newBalance,
+        packageId: res.packageId ?? pack.packageId,
+        licenseKey: cleanedKey,
+        duplicate: res.duplicate,
+      });
+
+      if (res.fromBackend && res.newBalance === undefined) {
+        await onRefreshWallet();
+      }
+
+      setLicenseKeyInput('');
+      if (res.duplicate) {
+        showToast(
+          isVi
+            ? `License Key đã được nạp trước đó (${pack.name}).`
+            : `License key already redeemed (${pack.name}).`
+        );
+      } else {
+        showToast(
+          isVi
+            ? `Đã kích hoạt Gumroad ${pack.name}: +${added} CR vào Ví!`
+            : `Gumroad ${pack.name} redeemed: +${added} CR credited!`
+        );
+      }
     } finally {
-      setIsCreatingStripe(false);
+      setIsRedeemingGumroad(false);
     }
   };
 
-  const stripePriceLabel =
+  const gumroadPriceLabel =
     region === 'UK' ? `£${pack.gbp.toFixed(2)}` : `$${pack.usd.toFixed(2)}`;
 
   return (
@@ -581,22 +616,22 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
               type="button"
               onClick={() => {
                 void triggerLightTap();
-                setGateway('stripe');
+                setGateway('gumroad');
               }}
-              className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-[8px] font-mono text-[11px] font-bold transition ${
-                gateway === 'stripe'
+              className={`flex min-h-[36px] items-center justify-center gap-1.5 rounded-[8px] font-mono text-[10.5px] font-bold transition ${
+                gateway === 'gumroad'
                   ? 'bg-[#F59E0B] text-[#09090B]'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <CreditCard className="h-3.5 w-3.5" />
+              <CreditCard className="h-3.5 w-3.5 shrink-0" />
               <span>{t('wallet.gatewayStripe')}</span>
             </button>
           </div>
 
-          {/* Credit Pack Selection */}
+          {/* 3 Global Credit Packages (Starter / Hunter +20% / VIP +37%) */}
           <div className="v-grid-3 gap-2">
-            {CREDIT_PACKS.map((p, idx) => {
+            {VIORIS_TOPUP_PACKAGES.map((p, idx) => {
               const selected = idx === selectedPackIdx;
               const fiatText =
                 gateway === 'payos'
@@ -606,20 +641,33 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
                     : `$${p.usd.toFixed(2)}`;
               return (
                 <button
-                  key={p.credits}
+                  key={p.packageId}
                   type="button"
                   onClick={() => {
                     void triggerLightTap();
                     setSelectedPackIdx(idx);
                     setPayosOrder(null);
+                    if (gateway === 'gumroad') {
+                      window.open(p.gumroadUrl, '_blank', 'noopener,noreferrer');
+                    }
                   }}
-                  className={`rounded-[12px] border p-2.5 text-center transition ${
+                  className={`relative rounded-[12px] border p-2.5 text-center transition ${
                     selected
                       ? 'border-[#F59E0B] bg-[#F59E0B]/15'
                       : 'border-zinc-800 bg-[#09090B] hover:border-zinc-700'
                   }`}
                 >
-                  <p className="tnum font-display text-[15px] font-bold text-[#F4F4F5]">
+                  {p.bonusLabel && (
+                    <span className="mb-1 inline-block rounded-full border border-[#10B981]/50 bg-[#10B981]/15 px-1.5 py-0.5 font-mono text-[8.5px] font-bold text-[#10B981]">
+                      {p.name} {p.bonusLabel}
+                    </span>
+                  )}
+                  {!p.bonusLabel && (
+                    <span className="mb-1 inline-block rounded-full border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[8.5px] font-semibold text-zinc-400">
+                      {p.name}
+                    </span>
+                  )}
+                  <p className="tnum font-display text-[14.5px] font-bold text-[#F4F4F5]">
                     +{p.credits} CR
                   </p>
                   <p className="tnum mt-0.5 font-mono text-[10.5px] font-semibold text-[#10B981]">
@@ -700,56 +748,112 @@ export const WalletVipTab: React.FC<WalletVipTabProps> = ({
               </button>
             )
           ) : (
-            <div className="space-y-2.5 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3 rounded-[14px] border border-zinc-800 bg-[#09090B] p-3">
+              <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-[6px] bg-indigo-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-300">
-                    STRIPE
+                  <span className="rounded-[6px] bg-pink-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-pink-300">
+                    GUMROAD
                   </span>
-                  <span className="font-mono text-[11px] text-zinc-300">
+                  <span className="font-mono text-[10.5px] text-zinc-300">
                     {t('wallet.stripeSub')}
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={isCreatingStripe}
-                onClick={() => void handleStripeCheckout()}
-                className="btn btn--primary flex h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-[#FBBF24] bg-[#F59E0B] font-display text-[13px] font-bold text-[#09090B]"
+
+              <a
+                href={pack.gumroadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => void triggerCheckoutImpact()}
+                className="btn btn--primary flex h-11 w-full items-center justify-center gap-2 rounded-[11px] border border-[#FBBF24] bg-[#F59E0B] font-display text-[12.5px] font-bold text-[#09090B]"
               >
-                <CreditCard className="h-4 w-4" />
+                <CreditCard className="h-4 w-4 shrink-0" />
                 <span>
-                  {isCreatingStripe
-                    ? isVi
-                      ? 'Đang tạo phiên Stripe...'
-                      : 'Creating Stripe Checkout...'
-                    : t('wallet.payStripeBtn', {
-                        price: stripePriceLabel,
-                        cr: pack.credits,
-                      })}
+                  {t('wallet.payStripeBtn', {
+                    price: gumroadPriceLabel,
+                    cr: pack.credits,
+                  })}
                 </span>
-              </button>
-              {stripeCheckoutUrl && (
-                <div className="flex gap-2">
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+
+              {/* Direct 3 Gumroad Checkout Links */}
+              <div className="v-grid-3 gap-1.5">
+                {VIORIS_TOPUP_PACKAGES.map((p) => (
                   <a
-                    href={stripeCheckoutUrl}
+                    key={`gr-link-${p.packageId}`}
+                    href={p.gumroadUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn btn--secondary flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[9px] border-zinc-700 bg-[#18181C] px-2.5 font-mono text-[10.5px] text-zinc-200"
+                    className="flex min-h-[30px] items-center justify-center gap-1 rounded-[8px] border border-zinc-800 bg-[#111114] px-2 font-mono text-[9.5px] font-semibold text-zinc-300 hover:border-[#F59E0B] hover:text-[#F59E0B]"
                   >
-                    <span>{isVi ? 'Mở lại trang Stripe' : 'Open Stripe Checkout'}</span>
-                    <ExternalLink className="h-3 w-3" />
+                    <span>
+                      {p.name} (${p.usd})
+                    </span>
+                    <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                   </a>
-                  <button
-                    type="button"
-                    onClick={() => void handleRefreshBalance()}
-                    className="btn flex h-9 items-center justify-center gap-1 rounded-[9px] bg-[#10B981] px-3 font-mono text-[10.5px] font-bold text-[#09090B]"
+                ))}
+              </div>
+
+              {/* Redeem Gumroad License Key */}
+              <form
+                onSubmit={(e) => void handleRedeemGumroad(e)}
+                className="space-y-2 border-t border-zinc-800 pt-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="vioris-gumroad-key"
+                    className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold text-[#10B981]"
                   >
-                    <RefreshCw className="h-3 w-3" />
-                    <span>{isVi ? 'Đồng bộ số dư' : 'Refresh'}</span>
-                  </button>
+                    <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t('wallet.redeemTitle')}</span>
+                  </label>
+                  <span className="font-mono text-[9.5px] text-zinc-400">
+                    {pack.packageId}
+                  </span>
                 </div>
-              )}
+
+                <select
+                  aria-label="Gumroad Package"
+                  value={pack.packageId}
+                  onChange={(e) => {
+                    const nextIdx = VIORIS_TOPUP_PACKAGES.findIndex(
+                      (item) => item.packageId === e.target.value
+                    );
+                    if (nextIdx >= 0) setSelectedPackIdx(nextIdx);
+                  }}
+                  className="h-9 w-full rounded-[9px] border border-zinc-800 bg-[#111114] px-2.5 font-mono text-[11px] font-semibold text-[#F4F4F5] focus:border-[#10B981] focus:outline-none"
+                >
+                  {VIORIS_TOPUP_PACKAGES.map((item) => (
+                    <option key={item.packageId} value={item.packageId}>
+                      {item.packageId} · +{item.credits} CR (${item.usd.toFixed(2)} / £
+                      {item.gbp.toFixed(2)})
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  id="vioris-gumroad-key"
+                  type="text"
+                  value={licenseKeyInput}
+                  onChange={(e) => setLicenseKeyInput(e.target.value)}
+                  placeholder={t('wallet.redeemPlaceholder')}
+                  className="h-10 w-full rounded-[9px] border border-zinc-800 bg-[#111114] px-3 font-mono text-[11.5px] text-[#F4F4F5] placeholder:text-zinc-600 focus:border-[#10B981] focus:outline-none"
+                />
+
+                <button
+                  type="submit"
+                  disabled={isRedeemingGumroad}
+                  className="btn flex h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#34D399] bg-[#10B981] px-3 font-display text-[12px] font-bold text-[#09090B] disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>
+                    {isRedeemingGumroad
+                      ? t('wallet.redeemingBtn')
+                      : t('wallet.redeemBtn', { cr: pack.credits })}
+                  </span>
+                </button>
+              </form>
             </div>
           )}
         </div>

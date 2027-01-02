@@ -59,6 +59,7 @@ import type {
   SafeExchangeHub,
   ServerWakeState,
   TabId,
+  TopupPackageId,
   WalletProfile,
 } from './types/vioris';
 import { startDropAlarmSiren, stopDropAlarmSiren } from './utils/alarmSiren';
@@ -677,7 +678,7 @@ export function App() {
     hub: SafeExchangeHub;
   }): Promise<{ ok: boolean; fairMeet?: FairMeetCalculation; error?: string }> => {
     const { listing, seller, buyer, hub } = params;
-    if (requestedC2cIds.includes(listing.id) || walletProfile.credits < 30) {
+    if (requestedC2cIds.includes(listing.id) || walletProfile.credits < 50) {
       return { ok: false, error: t('fairmeet.insufficientCredits') };
     }
 
@@ -696,7 +697,7 @@ export function App() {
     const nextBalance =
       bookingRes.buyerNewBalance !== undefined
         ? bookingRes.buyerNewBalance
-        : Math.max(0, walletProfile.credits - 30);
+        : Math.max(0, walletProfile.credits - 50);
 
     const calc = bookingRes.fairMeet;
     const chosenVenue = calc?.bestCafe ?? {
@@ -716,7 +717,7 @@ export function App() {
       listingTitle: i18n.language === 'vi' ? listing.titleVi : listing.titleEn,
       skuCode: listing.skuCode,
       escrowStatus: 'LOCKED_BOTH',
-      depositCreditsEach: 30,
+      depositCreditsEach: 50,
       venueName: chosenVenue.name,
       venueDistrict: chosenVenue.district,
       venueAddress: chosenVenue.address,
@@ -741,10 +742,10 @@ export function App() {
       {
         id: `tx-escrow-${Date.now()}`,
         type: 'MEETUP_ESCROW_LOCK',
-        amount: -30,
+        amount: -50,
         balanceAfter: nextBalance,
         currency: REGIONS[region].currency,
-        description: `Escrow Fair-Meet · ${listing.skuCode} @ ${chosenVenue.name}`,
+        description: `Escrow Fair-Meet (-50 CR) · ${listing.skuCode} @ ${chosenVenue.name}`,
         createdAt: new Date().toISOString(),
         referenceId: newBooking.id,
       },
@@ -770,7 +771,7 @@ export function App() {
       };
     }
 
-    const refund = res.refundedEach ?? 30;
+    const refund = res.refundedEach ?? 50;
     const nextBalance =
       res.buyerBalance !== undefined
         ? res.buyerBalance
@@ -814,7 +815,7 @@ export function App() {
       };
     }
 
-    const awarded = res.awardedCredits ?? 45;
+    const awarded = res.awardedCredits ?? 75;
     const nextBalance =
       res.presentUserBalance !== undefined
         ? res.presentUserBalance
@@ -833,7 +834,7 @@ export function App() {
         amount: awarded,
         balanceAfter: nextBalance,
         currency: REGIONS[region].currency,
-        description: `Báo bùng hẹn Fair-Meet · ${target.venueName} (Hoàn 30 + Phạt +15 CR)`,
+        description: `Báo bùng hẹn Fair-Meet · ${target.venueName} (Hoàn 50 + Đền bùng +25 CR)`,
         createdAt: new Date().toISOString(),
         referenceId: bookingId,
       },
@@ -861,13 +862,45 @@ export function App() {
       setTransactions((prev) => [
         {
           id: `tx-payos-${payload.orderCode}-${Date.now()}`,
-          type: 'TOPUP',
+          type: 'PAYOS_TOPUP',
           amount: payload.creditsAdded,
           balanceAfter: nextBalance,
           currency: 'VND',
           description: `PayOS VietQR #${payload.orderCode} (${payload.mode || 'CONFIRMED'})`,
           createdAt: new Date().toISOString(),
           referenceId: String(payload.orderCode),
+        },
+        ...prev,
+      ]);
+    }
+  };
+
+  const handleGumroadRedeemed = (payload: {
+    creditsAdded: number;
+    newBalance?: number;
+    packageId: TopupPackageId;
+    licenseKey: string;
+    duplicate?: boolean;
+  }) => {
+    const nextBalance =
+      payload.newBalance !== undefined
+        ? payload.newBalance
+        : payload.duplicate
+          ? walletProfile.credits
+          : walletProfile.credits + payload.creditsAdded;
+
+    setWalletProfile((prev) => ({ ...prev, credits: nextBalance }));
+    if (!payload.duplicate && payload.creditsAdded > 0) {
+      setTransactions((prev) => [
+        {
+          id: `tx-gumroad-${Date.now()}`,
+          type: 'GUMROAD_TOPUP',
+          amount: payload.creditsAdded,
+          balanceAfter: nextBalance,
+          currency: REGIONS[region].currency,
+          description: `Gumroad Redeem (${payload.packageId}) · +${payload.creditsAdded} CR`,
+          createdAt: new Date().toISOString(),
+          referenceId: payload.licenseKey,
         },
         ...prev,
       ]);
@@ -1194,6 +1227,7 @@ export function App() {
                 onRequestFairMeetEscrow={handleRequestFairMeetEscrow}
                 onConfirmBooking={handleConfirmBooking}
                 onReportNoShowBooking={handleReportNoShowBooking}
+                onGoToWallet={() => setActiveTab('wallet')}
               />
             </Suspense>
           )}
@@ -1207,6 +1241,7 @@ export function App() {
               onDemoLogin={handleDemoLogin}
               onRefreshWallet={handleRefreshWallet}
               onPayOSConfirmed={handlePayOSConfirmed}
+              onGumroadRedeemed={handleGumroadRedeemed}
               onLogout={handleLogout}
               onActivateVip={handleActivateVip}
               onTrigger2AmAlarm={handleTrigger2AmAlarm}

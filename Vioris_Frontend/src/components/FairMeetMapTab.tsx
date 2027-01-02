@@ -83,6 +83,7 @@ interface FairMeetMapTabProps {
   }) => Promise<{ ok: boolean; fairMeet?: FairMeetCalculation; error?: string }>;
   onConfirmBooking: (bookingId: string) => Promise<{ ok: boolean; error?: string }>;
   onReportNoShowBooking: (bookingId: string) => Promise<{ ok: boolean; error?: string }>;
+  onGoToWallet?: () => void;
 }
 
 const DARK_MATTER_GL_STYLE =
@@ -177,6 +178,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
   onRequestFairMeetEscrow,
   onConfirmBooking,
   onReportNoShowBooking,
+  onGoToWallet,
 }) => {
   const { t, i18n } = useTranslation();
   const isVi = i18n.language === 'vi';
@@ -853,7 +855,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                   onClick={() => setSubView('c2c')}
                   className="min-w-0 flex-1 text-left font-mono text-[10px] font-semibold text-[#F59E0B]"
                 >
-                  {isVi ? 'Đang cọc 30 CR:' : 'Active -30 CR:'}{' '}
+                  {isVi ? 'Đang cọc 50 CR:' : 'Active -50 CR:'}{' '}
                   <span className="text-[#F4F4F5]">{activeLockedBooking.venueName}</span>
                 </button>
                 <div className="flex shrink-0 items-center gap-1">
@@ -863,7 +865,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                     onClick={() => void handleConfirmMeetupClick(activeLockedBooking.id)}
                     className="rounded-[7px] bg-[#10B981] px-2 py-1 font-mono text-[9.5px] font-bold text-[#09090B]"
                   >
-                    {isVi ? 'Đã gặp +30' : 'Confirm +30'}
+                    {isVi ? 'Đã gặp +50' : 'Confirm +50'}
                   </button>
                   <button
                     type="button"
@@ -871,7 +873,7 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                     onClick={() => void handleReportNoShowClick(activeLockedBooking.id)}
                     className="rounded-[7px] border border-red-500/45 bg-red-500/15 px-2 py-1 font-mono text-[9.5px] font-semibold text-red-300"
                   >
-                    {isVi ? 'Bùng +15' : 'No-Show +15'}
+                    {isVi ? 'Bùng +25' : 'No-Show +25'}
                   </button>
                 </div>
               </div>
@@ -1265,32 +1267,61 @@ export const FairMeetMapTab: React.FC<FairMeetMapTabProps> = ({
                       </div>
                     </div>
 
-                    <div className="border-t border-zinc-800 bg-[#0D0D10] p-2.5">
+                    <div className="space-y-2 border-t border-zinc-800 bg-[#0D0D10] p-2.5">
                       <button
                         type="button"
-                        disabled={isRequested || walletCredits < 30 || isBookingId === listing.id}
-                        onClick={() => void handleRequestC2CFairMeet(listing)}
-                        className={`btn flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[10px] border px-3 font-display text-[12.5px] font-bold transition ${
-                          isRequested
-                            ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
-                            : walletCredits < 30
-                              ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
-                              : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B]'
-                        }`}
+                        onClick={() => {
+                          void triggerLightTap();
+                          setSelectedListing(listing);
+                          setSubView('map');
+                        }}
+                        className="flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-[8px] border border-zinc-700 bg-[#18181C] px-3 font-mono text-[10.5px] font-semibold text-[#10B981] hover:border-[#10B981]"
                       >
-                        {isRequested ? (
-                          <ShieldCheck className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <Handshake className="h-4 w-4 shrink-0" />
-                        )}
-                        <span>
-                          {isRequested
-                            ? t('fairmeet.requestedBtn')
-                            : walletCredits < 30
-                              ? t('fairmeet.insufficientCredits')
-                              : t('fairmeet.requestBtn')}
-                        </span>
+                        <Compass className="h-3.5 w-3.5 shrink-0" />
+                        <span>{t('fairmeet.previewRouteBtn')}</span>
                       </button>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isRequested || walletCredits < 50 || isBookingId === listing.id}
+                          onClick={() => void handleRequestC2CFairMeet(listing)}
+                          className={`btn flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-[10px] border px-3 font-display text-[12.5px] font-bold transition ${
+                            isRequested
+                              ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981]'
+                              : walletCredits < 50
+                                ? 'border-zinc-800 bg-zinc-900 text-zinc-500'
+                                : 'border-[#FBBF24] bg-[#F59E0B] text-[#09090B]'
+                          }`}
+                        >
+                          {isRequested ? (
+                            <ShieldCheck className="h-4 w-4 shrink-0" />
+                          ) : (
+                            <Handshake className="h-4 w-4 shrink-0" />
+                          )}
+                          <span>
+                            {isRequested
+                              ? t('fairmeet.requestedBtn')
+                              : walletCredits < 50
+                                ? t('fairmeet.insufficientCredits')
+                                : t('fairmeet.requestBtn')}
+                          </span>
+                        </button>
+
+                        {!isRequested && walletCredits < 50 && onGoToWallet && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void triggerLightTap();
+                              onGoToWallet();
+                            }}
+                            className="btn flex min-h-[42px] shrink-0 items-center gap-1 rounded-[10px] border border-[#FBBF24] bg-[#F59E0B] px-3 font-mono text-[11px] font-bold text-[#09090B]"
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                            <span>+ CR</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
